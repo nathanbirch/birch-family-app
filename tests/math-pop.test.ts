@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CHILD_IDS, type ChildId } from "@/config/family";
+import { GRADE_SIX_TOPICS } from "@/lib/math/gradeSix";
 import { LEVELS, applyPopAnswer, initialProgress, planPopRound, popPoints, popQuestion, popStats, type PopProgress } from "@/lib/math/model";
 
 const day = "2026-12-02";
@@ -19,14 +20,33 @@ describe("Pop the Answer practice engine", () => {
         const facts = Array.from({ length: 10 }, (_, step) => popQuestion(child, { level, round, step }));
         expect(new Set(facts.map((f) => f.key)).size).toBe(10);
         for (const fact of facts) {
-          expect(fact.choices).toHaveLength(level === 1 ? 3 : 4);
+          expect(fact.choices).toHaveLength(level === 1 && child !== "hannah" ? 3 : 4);
           expect(new Set(fact.choices).size).toBe(fact.choices.length);
           expect(fact.choices).toContain(fact.answer);
-          expect(fact.choices.every((value) => Number.isInteger(value) && value >= 0)).toBe(true);
-          if (level === 1) expect(fact.answer).toBeLessThanOrEqual(5);
+          expect(fact.choices.every((value) => Number.isFinite(value))).toBe(true);
+          if (child !== "hannah") {
+            expect(fact.choices.every((value) => Number.isInteger(value) && value >= 0)).toBe(true);
+            if (level === 1) expect(fact.answer).toBeLessThanOrEqual(5);
+          }
         }
       }
     }
+  });
+  it("teaches sixth-grade topics, including decimals and negatives, even after an old fact or a slow answer", () => {
+    const child = "hannah";
+    const before = { ...initialProgress(child), plan:["+:1:1"], recall:{"+:1:1":{ days:0,lastMissedDay:day }}, world:{lifetime:2,day,today:1,recent:[]} };
+    const first = popQuestion(child,before);
+    expect(first.key).toMatch(/^g6:/);
+    const after = answer(child,before,first.answer,day,13_000).progress;
+    const gentler = popQuestion(child,after);
+    expect(gentler.key).toMatch(/^g6:/);
+    expect(gentler.topic).toBe("Fractions");
+    expect(after.world).toBe(before.world);
+    const questions = planPopRound(child,after,day).map((key)=>popQuestion(child,{...after,plan:[key],step:0}));
+    expect(questions.map(q=>q.topic)).toEqual(expect.arrayContaining([...GRADE_SIX_TOPICS]));
+    expect(questions.some(q=>q.answer < 0)).toBe(true);
+    expect(questions.some(q=>!Number.isInteger(q.answer))).toBe(true);
+    expect(questions.every(q=>q.prompt&&q.choices.includes(q.answer)&&q.choices.length===4)).toBe(true);
   });
   it("keeps the question after a miss, saves the next question after a correct answer, and queues missed facts", () => {
     const initial = initialProgress("william");

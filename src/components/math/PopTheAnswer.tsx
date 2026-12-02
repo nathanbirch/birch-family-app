@@ -23,6 +23,7 @@ const LOBBY_BUBBLES = ["lavender", "mint", "rose", "amber", "teal", "violet", "p
 export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, finishChallenge, initialDay = "" }: Props) {
   const [all, setAll] = useState(initialProgress);
   const [child, setChild] = useState<ChildId | null>(null);
+  const [view, setView] = useState<"menu" | "world" | "play">("menu");
   const [quick, setQuick] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -33,7 +34,7 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
   const [questError, setQuestError] = useState("");
   const [today, setToday] = useState(initialDay);
   const [misses, setMisses] = useState<{ questionId: string; choices: number[] }>({ questionId: "", choices: [] });
-  const sound = useArcadeAudio(child !== null);
+  const sound = useArcadeAudio(child !== null && view === "play");
   const [roundOver, setRoundOver] = useState(false);
   const [clock, setClock] = useState({ key: "", seconds: QUICK_SECONDS });
   const [saveError, setSaveError] = useState(false);
@@ -44,7 +45,7 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
   const progress = child ? all[child] : null;
   const question = child && progress ? popQuestion(child, progress) : null;
   const rejected = misses.questionId === question?.id ? misses.choices : [];
-  const timerKey = child && question ? child + ":" + question.id : "";
+  const timerKey = child && question && view === "play" ? child + ":" + question.id : "";
   const seconds = clock.key === timerKey ? clock.seconds : QUICK_SECONDS;
   const remaining = useRef({ key: "", seconds: QUICK_SECONDS });
   const visibleClock = useRef({ key: "", elapsed: 0, since: null as number | null });
@@ -75,8 +76,8 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
   }
 
   function choose(next: ChildId | null) {
-    if (!next) sound.leave();
-    else if (sound.effects || sound.music) sound.activate();
+    sound.leave();
+    setView("menu");
     setMisses({ questionId: "", choices: [] });
     setQuest(null);
     setQuestWon(null);
@@ -92,6 +93,24 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
     setSaveError(false);
     setRoundOver(false);
     requestAnimationFrame(() => (next ? lead.current : title.current)?.focus());
+  }
+
+  function goToGame(challenge = false) {
+    if (sound.effects || sound.music) sound.activate();
+    setView("play");
+    if (challenge) startChallenge();
+    else requestAnimationFrame(() => lead.current?.focus());
+  }
+
+  function goToWorld() {
+    sound.leave();
+    setView("world");
+    requestAnimationFrame(() => lead.current?.focus());
+  }
+
+  function backToMenu() {
+    choose(child);
+    requestAnimationFrame(() => lead.current?.focus());
   }
 
   function startChallenge() {
@@ -157,11 +176,11 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
           }));
           sound.cue("retry");
         }
-        const hint = question.op === "+" ? "Start with the bigger number and count up."
+        const hint = question.gradeHint ?? (question.op === "+" ? "Start with the bigger number and count up."
           : question.op === "−" ? "Start with the first number and count back."
           : question.op === "×" ? `Think of ${question.left} groups of ${question.right}.`
           : question.op === "skip" ? `Count up by ${question.right} each time.`
-          : `What times ${question.right} makes ${question.left}?`;
+          : `What times ${question.right} makes ${question.left}?`);
         setFeedback(`Try another bubble! ${hint}`);
       } else if (result.feedback === "timeout") {
         if (result.progress.round > progress.round) sound.cue("round");
@@ -196,15 +215,15 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
   }, [timerKey, quick, busy, saveError, roundOver]);
 
   return (
-    <main className={styles.page} data-picker={!member} data-play={!!member}>
-      {!member && <div className={styles.arcadeBackdrop} aria-hidden="true">
+    <main className={styles.page} data-picker={!member} data-play={!!member && view === "play"} data-hub={!!member && view !== "play"}>
+      {(!member || view !== "play") && <div className={styles.arcadeBackdrop} aria-hidden="true">
         {LOBBY_BUBBLES.map((tint) => <i key={tint} data-tint={tint} />)}
       </div>}
       <header className={styles.hero}>
         <div className={styles.eyebrow}><span>✦</span> BIRCHFAM ARCADE</div>
-        <h1 ref={title} tabIndex={-1}>Pop the Answer</h1>
-        <p>{member ? "Solve the fact. Pop the right bubble." : "Pick your avatar to play."}</p>
-        {member && <div aria-hidden="true" className={styles.heroBubbles}><i /><i /><i /></div>}
+        <h1 ref={title} tabIndex={-1}>{member && view !== "play" ? "Math Arcade" : "Pop the Answer"}</h1>
+        <p>{!member ? "Pick your avatar to play." : view === "play" ? "Solve the fact. Pop the right bubble." : "Pick where you’d like to go."}</p>
+        {member && view === "play" && <div aria-hidden="true" className={styles.heroBubbles}><i /><i /><i /></div>}
       </header>
       {!member || !progress || !question ? (
         <div className={styles.profiles} aria-label="Choose a player">
@@ -217,10 +236,41 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
             </button>
           ))}
         </div>
+      ) : view === "menu" ? (
+        <section className={styles.hub} aria-label={`${member.name}’s Math menu`}>
+          <button type="button" className={styles.back} onClick={() => choose(null)}>‹ Pick a player</button>
+          <div className={styles.hubPlayer}>
+            <span className={styles.avatar}><Avatar member={member} showName={false} still /></span>
+            <div><h2 tabIndex={-1} ref={lead}>{member.name}’s Arcade</h2><small>Level {progress.level} · {todayQuests} {todayQuests === 1 ? "quest" : "quests"} today</small></div>
+          </div>
+          <div className={styles.hubChoices}>
+            <button className={styles.gameCard} type="button" onClick={() => goToGame()}>
+              <span className={styles.cardArt} aria-hidden="true"><i /><i /><i /></span>
+              <strong>Pop the Answer</strong>
+              <small>{progress.step > 0 ? `Resume bubble ${progress.step + 1} of ${ROUND_SIZE}` : "Pick a bubble and solve a fact"}</small>
+            </button>
+            {finishChallenge && <button className={styles.worldCard} type="button" onClick={goToWorld}>
+              <span className={styles.cardArt} aria-hidden="true">✦<i /><i /></span>
+              <strong>Math World</strong>
+              <small>Explore the trail · {currentWorld.name}</small>
+            </button>}
+          </div>
+        </section>
+      ) : view === "world" ? (
+        <section className={styles.hub} aria-label={`${member.name}’s Math World`}>
+          <button type="button" className={styles.back} onClick={backToMenu}>‹ Game menu</button>
+          <h2 className={styles.worldHeading} ref={lead} tabIndex={-1}>Math World</h2>
+          <p className={styles.worldIntro}>Earn trail stars with short practice challenges. Explore without starting a game.</p>
+          <MathWorldTrail lifetime={world?.lifetime ?? 0} today={todayQuests} expanded />
+          <div className={styles.worldActions}>
+            <button type="button" className={styles.primary} onClick={() => goToGame(true)}>Start a 3-minute challenge</button>
+            <button type="button" className={styles.ease} onClick={() => goToGame()}>Play without a timer</button>
+          </div>
+        </section>
       ) : (
         <section className={styles.game} data-world={finishChallenge ? currentWorld.theme : undefined} aria-label={`${member.name}’s game`}>
           <div className={styles.player}>
-            <button type="button" disabled={busy} className={styles.back} onClick={() => choose(null)}>‹ Pick a player</button>
+            <button type="button" disabled={busy} className={styles.back} onClick={backToMenu}>‹ Game menu</button>
             <label className={styles.quick}><input type="checkbox" checked={quick} onChange={(event) => setQuick(event.target.checked)} disabled={busy || roundOver || !!quest || questWon !== null} /> Quick Pop</label>
           </div>
           <div className={styles.audio} aria-label="Arcade audio" role="group">
@@ -242,7 +292,7 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
             </> : <button type="button" className={styles.questButton} disabled={busy} onClick={startChallenge}>✦ Start a 3-minute challenge</button>}
           </div>}
           <div className={styles.player}>
-            <div><strong>{member.name} · Level {progress.level}</strong><br /><small>{LEVELS[progress.level - 1]}</small></div>
+            <div><strong>{member.name} · Level {progress.level}</strong><br /><small>{child === "hannah" ? "Sixth-grade math" : LEVELS[progress.level - 1]}</small></div>
             <span className={styles.badge}>{roundOver ? ROUND_SIZE : progress.step + 1} / {ROUND_SIZE}</span>
           </div>
           {!!progress.support && !roundOver && <div className={styles.supportNote}>Warm-up bubbles</div>}
@@ -276,9 +326,12 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
                 {question.isReview && <span className={styles.reviewBadge}><span aria-hidden="true">↻</span> Review</span>}
                 {question.sequence ? <h2 className={styles.sequence} tabIndex={-1} ref={lead} aria-label={`What comes after ${question.sequence.join(", ")}?`}>
                   {question.sequence.map((value) => <span key={value}>{value}</span>)}<span>?</span>
-                </h2> : <h2 tabIndex={-1} ref={lead}>{question.left} {question.op} {question.right} = ?</h2>}
+                </h2> : question.prompt ? <>
+                  <span className={styles.topicLabel}>{question.topic}</span>
+                  <h2 className={styles.storyPrompt} tabIndex={-1} ref={lead}>{question.prompt}</h2>
+                </> : <h2 tabIndex={-1} ref={lead}>{question.left} {question.op} {question.right} = ?</h2>}
                 {question.sequence && <p className={styles.countLabel}>What comes next?</p>}
-                {progress.level === 1 && question.op === "+" && (
+                {progress.level === 1 && question.op === "+" && !question.prompt && (
                   <div className={styles.dots} aria-hidden="true">
                     <span>{Array.from({ length: question.left }, (_, i) => <i key={i} />)}</span>
                     <b>+</b>
@@ -302,7 +355,6 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
             </>
           )}
           {stats && <PersonalStats stats={stats} mastered={Object.values(progress.recall).filter((fact) => fact.days >= 3).length} />}
-          {finishChallenge && <MathWorldTrail lifetime={world?.lifetime ?? 0} today={todayQuests} />}
         </section>
       )}
     </main>

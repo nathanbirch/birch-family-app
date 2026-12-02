@@ -165,3 +165,31 @@
 .game[data-world="sky"] { background: radial-gradient(ellipse at 21% 65%,#536acd,transparent 69%),linear-gradient(155deg,#233459,#3c4c9a 65%,#493676); }
 .game[data-world="moon"] { background: radial-gradient(ellipse at 78% 75%,#3c51a3,transparent 65%),linear-gradient(155deg,#161635,#281e52 60%,#23316a); }
 .game[data-world="aurora"] { background: radial-gradient(ellipse at 20% 80%,#20867f,transparent 73%),radial-gradient(ellipse at 66% 75%,#8b377f,transparent 72%),#20204b; }
+.prompt h2.storyPrompt { max-width: 26rem; font-size: clamp(1.1rem,4.7vw,1.9rem); line-height: 1.25; letter-spacing: 0; }
+.topicLabel { display: block; margin: 0 0 .26rem; color: #bdf8eb; font-size: .73rem; font-weight: 800; }
+.page[data-hub=true] { position: relative; isolation: isolate; }
+.page[data-hub=true] .hero { border-radius: 1.3rem; padding: .8rem .95rem; background: none; box-shadow: none; text-align: center; margin-bottom: .4rem; }
+.page[data-hub=true] .hero h1 { font-size: clamp(1.85rem,7vw,3.3rem); }
+.hub { background: #251748de; border: 1px solid #d4adff7a; border-radius: 1.35rem; padding: .7rem .75rem .9rem; box-shadow: 0 .8rem 2rem #15173e4d; color: #faf1ff; }
+.hub .back { background: transparent; padding: .1rem .32rem; }
+.hubPlayer { display: flex; align-items: center; gap: .72rem; padding: .2rem .35rem .8rem; }
+.hubPlayer .avatar { width: 3rem; flex: 0 0 3rem; }
+.hubPlayer h2,.worldHeading { font-size: clamp(1.4rem,5vw,2.1rem); font-weight: 950; }
+.hubPlayer small,.worldIntro { color: #f0d8ff; font-size: .85rem; }
+.hubChoices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+.hubChoices button { border-radius: 1.1rem; text-align: center; min-height: 9.1rem; display: grid; justify-items: center; align-content: center; gap: .22rem; padding: .6rem .36rem; border: 1px solid #fff6; box-shadow: 0 .3rem .95rem #130d425e; color: #fff; }
+.hubChoices button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.hubChoices strong { font-weight: 950; font-size: clamp(.95rem,3.5vw,1.24rem); }
+.hubChoices small { font-size: .7rem; color: #fff0fc; }
+.gameCard { background: radial-gradient(ellipse at 64% 15%,#b257c2,transparent 72%),#50308e; }
+.worldCard { background: radial-gradient(ellipse at 76% 15%,#288c98,transparent 80%),#21447a; }
+.cardArt { display: block; position: relative; text-align: center; color: #ffe795; font-size: 2.2rem; text-shadow: 0 0 .7rem #ffd97a; width: 4rem; height: 3.2rem; }
+.cardArt i { position: absolute; width: 1.35rem; height: 1.35rem; display: block; border-radius: 50%; border: 1px solid #fff8; background: radial-gradient(circle at 27% 25%,white,transparent 30%),linear-gradient(145deg,#f6afff,#6e86f1); }
+.cardArt i:first-child { left: .25rem; top: .8rem; }
+.cardArt i:nth-child(2) { right: .17rem; top: .15rem; width: 1.9rem; height: 1.9rem; background: radial-gradient(circle at 27% 25%,white,transparent 30%),linear-gradient(145deg,#9cfff1,#3aaaaf); }
+.cardArt i:nth-child(3) { right: 1.2rem; bottom: .04rem; width: .85rem; height: .85rem; background: #ffd98f; }
+.worldCard .cardArt i { width: .45rem; height: .45rem; background: #bbffea; }
+.worldCard .cardArt i:nth-child(2) { width: .65rem; height: .65rem; }
+.worldIntro { margin: .25rem 0 .7rem; }
+.worldActions { margin: .15rem auto 0; text-align: center; }
+.worldActions .ease { background: transparent; }

@@ -1,4 +1,5 @@
 import type { ChildId } from "@/config/family";
+import { GRADE_SIX_BANK, GRADE_SIX_TOPICS, gradeSixProblem } from "./gradeSix";
 
 export const MATH_GAMES = ["pop-the-answer", "math-masters"] as const;
 export type MathGame = (typeof MATH_GAMES)[number];
@@ -128,6 +129,22 @@ export function popQuestion(child: ChildId, progress: Pick<PopProgress, "level" 
   let stride = Math.max(1, Math.floor(choices.length / 3));
   while (gcd(stride, choices.length) !== 1) stride++;
   const planned = progress.plan?.[step];
+  if (child === "hannah") {
+    const topic = GRADE_SIX_TOPICS[(step + round) % GRADE_SIX_TOPICS.length]!;
+    const candidates = GRADE_SIX_BANK.filter((p) => p.topic === topic);
+    const problem = (planned && gradeSixProblem(planned)) ||
+      candidates[(offset + step * 13 + (step >= GRADE_SIX_TOPICS.length ? 1 : 0)) % candidates.length]!;
+    const offsets = problem.answer < 0
+      ? [Math.abs(problem.answer) * 2, -1, 1]
+      : [offset % 2 ? 1 : -1, offset % 2 ? -2 : 2, offset % 3 ? 3 : -3, 4, 5].map(x => x * problem.quantum);
+    const answers = new Set([problem.answer, ...offsets.map(x => Number((problem.answer + x).toFixed(2))).filter(x=>problem.answer < 0 || x >= 0)]);
+    return {
+      op: "+" as Operation, left: 0, right: 0, sequence: undefined,
+      ...problem, isReview: progress.reviewKeys?.includes(problem.key) ?? false,
+      id: [level, round, step, problem.key].join("_"),
+      choices: [...answers].slice(0,4).sort((a,b)=>mix(offset + Math.round(a * 100) * 409 + step * 13) - mix(offset + Math.round(b * 100) * 409 + step * 13)),
+    };
+  }
   const fact = (planned && catalog().get(planned)) || choices[(offset + step * stride) % choices.length];
   const answers = new Set([fact.answer]);
   const max = Math.max(level === 1 ? 5 : level === 2 ? 10 : 20, fact.answer + (level <= 2 ? 0 : 5));
@@ -135,7 +152,7 @@ export function popQuestion(child: ChildId, progress: Pick<PopProgress, "level" 
     if (answers.size < (level === 1 ? 3 : 4) && fact.answer + distance >= 0 && fact.answer + distance <= max)
       answers.add(fact.answer + distance);
   return {
-    ...fact, isReview: progress.reviewKeys?.includes(fact.key) ?? false, sequence: fact.op === "skip" ? [fact.left, fact.left + fact.right, fact.left + fact.right * 2] : undefined, id: [level, round, step, fact.key].join("_"),
+    ...fact, prompt: undefined, gradeHint: undefined, topic: undefined, isReview: progress.reviewKeys?.includes(fact.key) ?? false, sequence: fact.op === "skip" ? [fact.left, fact.left + fact.right, fact.left + fact.right * 2] : undefined, id: [level, round, step, fact.key].join("_"),
     choices: [...answers].sort((a, b) => mix(offset + a * 409 + step * 13) - mix(offset + b * 409 + step * 13)),
   };
 }
@@ -186,6 +203,14 @@ function candidateFacts(level: number, supported: boolean) {
 }
 
 function nextPracticeKey(child: ChildId, progress: PopProgress, step: number, used: string[], support: boolean) {
+  if (child === "hannah") {
+    const topic = GRADE_SIX_TOPICS[(step + progress.round) % GRADE_SIX_TOPICS.length];
+    const filtered = GRADE_SIX_BANK.filter((p) => p.topic === topic && !used.includes(p.key));
+    const stretch = !support && ((progress.fastStreak ?? 0) >= 2 || (progress.level > 10 ? step % 2 === 0 : step % 4 === 0));
+    const preferred = filtered.filter((p) => p.stretch === stretch);
+    const candidates = preferred.length ? preferred : filtered;
+    return candidates[mix(progress.level * 241 + progress.round * 179 + step * 37) % candidates.length]?.key;
+  }
   const countLevel = support ? Math.max(1, progress.level - 2) : progress.level + ((progress.fastStreak ?? 0) >= 3 ? 1 : 0);
   const counts = countFacts(countLevel).filter((f) => progress.level !== 1 || f.answer <= 5);
   const remaining = [...candidateFacts(progress.level, support), ...counts].filter((fact) => !used.includes(fact.key));
@@ -202,7 +227,7 @@ function nextPracticeKey(child: ChildId, progress: PopProgress, step: number, us
 }
 
 function planRound(child: ChildId, progress: PopProgress, day: string) {
-  const eligible = Object.entries(progress.recall).filter(([key]) => catalog().has(key));
+  const eligible = Object.entries(progress.recall).filter(([key]) => child === "hannah" ? !!gradeSixProblem(key) : catalog().has(key));
   const due = eligible.filter(([, memory]) =>
     missed(memory) || elapsedDays(memory.lastCorrectDay, day) >= ([1, 1, 3, 7][memory.days] ?? 1)
   );

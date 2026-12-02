@@ -87,7 +87,7 @@ function Chevron() {
   );
 }
 
-export function MathWorldTrail({ lifetime, today }: { lifetime: number; today: number }) {
+export function MathWorldTrail({ lifetime, today, expanded }: { lifetime: number; today: number; expanded?: boolean }) {
   const total = countQuests(lifetime);
   const todayCount = countQuests(today);
   const world = worldForQuests(total);
@@ -98,7 +98,7 @@ export function MathWorldTrail({ lifetime, today }: { lifetime: number; today: n
   const progressValue = nextWorld ? total - world.unlockAt : 1;
 
   return (
-    <details className={styles.trail} data-world={world.theme}>
+    <details className={styles.trail} data-world={world.theme} open={expanded}>
       <summary className={styles.summary}>
         <span className={styles.emblem} data-zone={world.theme}><WorldIcon theme={world.theme} /></span>
         <span className={styles.headline}>

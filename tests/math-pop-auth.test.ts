@@ -15,6 +15,8 @@ it("denies anonymous and malformed submits before touching the private game coll
   expect(mocks.store).not.toHaveBeenCalled();
   await submitPopAnswer(input);
   expect(mocks.store).toHaveBeenCalledExactlyOnceWith(input);
+  await submitPopAnswer({ ...input, answer: -4.25 });
+  expect(mocks.store).toHaveBeenLastCalledWith({ ...input, answer: -4.25 });
 });
 
 it("requires a signed-in family session and a complete challenge before saving a world star", async () => {
