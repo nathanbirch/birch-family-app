@@ -1,0 +1,45 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { CHILD_IDS, getPerson, type ChildId } from "@/config/family";
+import { PopTheAnswer } from "@/components/math/PopTheAnswer";
+import { applyPopAnswer, initialProgress, popQuestion, type PopInput, type PopProgress } from "@/lib/math/model";
+
+const roster = CHILD_IDS.map((id) => ({ ...getPerson(id), id }));
+const starting = () => Object.fromEntries(CHILD_IDS.map((id) => [id, initialProgress(id)])) as Record<ChildId, PopProgress>;
+
+it("lets each child pick their avatar and resumes only their own saved question", async () => {
+  const saved = starting();
+  const save = vi.fn(async (input: PopInput) => {
+    const result = applyPopAnswer(saved[input.child], input, "2026-12-02");
+    saved[input.child] = result.progress;
+    return result;
+  });
+  const view = render(<PopTheAnswer childrenProfiles={roster} initialProgress={{ ...saved }} saveAnswer={save} />);
+  for (const child of roster) expect(screen.getByRole("button", { name: new RegExp(child.name) })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /William/ }));
+  const first = popQuestion("william", saved.william);
+  const bubbles = screen.getByRole("group", { name: "Answer bubbles" });
+  expect(within(bubbles).getAllByRole("button")).toHaveLength(4);
+  expect(screen.queryByLabelText("Time remaining")).toBeNull();
+  fireEvent.click(within(bubbles).getByRole("button", { name: String(first.answer) }));
+  await waitFor(() => expect(screen.getByText("2 / 10")).toBeTruthy());
+  expect(save).toHaveBeenCalledTimes(1);
+  view.unmount();
+  render(<PopTheAnswer childrenProfiles={roster} initialProgress={{ ...saved }} saveAnswer={save} />);
+  fireEvent.click(screen.getByRole("button", { name: /William.*Resume 2/ }));
+  expect(screen.getByText("2 / 10")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Pick a player/ }));
+  fireEvent.click(screen.getByRole("button", { name: /James/ }));
+  expect(screen.getByText("1 / 10")).toBeTruthy();
+  expect(within(screen.getByRole("group", { name: "Answer bubbles" })).getAllByRole("button")).toHaveLength(3);
+});
+
+it("does not advance or claim a save when it fails", async () => {
+  const state = starting();
+  const save = vi.fn().mockRejectedValue(new Error("offline"));
+  render(<PopTheAnswer childrenProfiles={roster} initialProgress={state} saveAnswer={save} />);
+  fireEvent.click(screen.getByRole("button", { name: /Clara/ }));
+  fireEvent.click(within(screen.getByRole("group", { name: "Answer bubbles" })).getByRole("button", { name: String(popQuestion("clara", state.clara).answer) }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("didn’t save"));
+  expect(screen.getByText("1 / 10")).toBeTruthy();
+});

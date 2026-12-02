@@ -167,6 +167,11 @@ describe("dashboard cards", () => {
     expect(DASHBOARD_PAGES.length).toBeLessThanOrEqual(12);
   });
 
+  it("keeps the Math arcade discoverable without lengthening the primary page list", () => {
+    expect(DASHBOARD_TOOLS.find((item) => item.href === "/pop-the-answer")?.title).toBe("Pop the Answer");
+    expect(NAV_ITEMS.find((item) => item.href === "/pop-the-answer")?.bar).toBe(8.6);
+  });
+
   it("keeps the tools on their shelf as well as in the bar", () => {
     /*
      * Both, not either. The shelf is how somebody finds a tool the first time;

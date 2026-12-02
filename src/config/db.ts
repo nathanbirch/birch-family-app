@@ -23,6 +23,8 @@
 export const DB_NAME = "birch_family_app";
 
 export const COLLECTIONS = {
+  /** One private progress record per child and math game. */
+  mathProgress: "mathProgress",
   /** Login accounts. One document per person who can sign in. */
   users: "users",
   /**

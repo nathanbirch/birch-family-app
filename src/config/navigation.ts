@@ -297,6 +297,15 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "school",
   },
   {
+    href: "/pop-the-answer",
+    label: "Math",
+    title: "Pop the Answer",
+    description: "Pick your avatar and pop the right math bubble.",
+    bar: 8.6,
+    icon: "school",
+    group: "tool",
+  },
+  {
     href: "/note",
     label: "Note",
     title: "The Note",

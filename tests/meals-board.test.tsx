@@ -23,6 +23,9 @@ const actions = vi.hoisted(() => ({
   setPantryItem: vi.fn(),
   updatePlanEntry: vi.fn(),
 }));
+vi.mock("@/hooks/useCurrentDate", () => ({
+  useCurrentDate: (fixtureDate: string) => new Date(fixtureDate + "T12:00:00"),
+}));
 vi.mock("@/lib/meals/actions", () => actions);
 vi.mock("@/lib/meals/admin-actions", () => ({ saveIngredientPrices: vi.fn() }));
 
@@ -70,7 +73,7 @@ function renderBoard(
       unlocked={overrides.unlocked ?? false}
       initialTab={overrides.initialTab ?? "meals"}
       initialMealId={overrides.initialMealId ?? null}
-      initialDateIso="2026-09-28"
+      initialDateIso="2026-09-29"
     />,
   );
 }
