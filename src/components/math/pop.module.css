@@ -193,3 +193,16 @@
 .worldIntro { margin: .25rem 0 .7rem; }
 .worldActions { margin: .15rem auto 0; text-align: center; }
 .worldActions .ease { background: transparent; }
+.challengeRow[data-controls=true] { display:grid; align-items:center; grid-template-columns: 44px minmax(0,1fr) 44px; gap: .22rem; max-width: 40rem; margin: 0 auto; }
+.challengeRow[data-controls=true] .prompt { width: 100%; min-width: 0; padding-inline: .38rem; }
+.challengeRow[data-controls=true] .prompt h2:not(.sequence):not(.storyPrompt) { font-size: clamp(1.35rem,7vw,3.1rem); }
+.challengeRow[data-controls=true] .storyPrompt { font-size: clamp(1rem,4.4vw,1.8rem); }
+.muscle { display:grid; place-items:center; width:44px; height:44px; border-radius:50%; border:1px solid #dec7ff6e; background:#211549d9; color:#9cf8b7; box-shadow:0 .26rem .75rem #120d3a7c; }
+.muscle[data-strength="harder"] { background:#572744; color:#ff958e; }
+.muscleIcon { width:32px; height:32px; }
+.muscle[data-strength="easier"] .muscleIcon { width:24px; height:24px; }
+.muscle[aria-pressed=true] { border-color:#fff; box-shadow:0 0 .75rem currentColor; }
+.muscle:disabled:not([aria-pressed=true]) { opacity:.48; }
+.muscle:focus-visible { outline:2px solid white; outline-offset:2px; }
+.muscle:not(:disabled):active { transform:scale(.92); }
+.srOnly { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }

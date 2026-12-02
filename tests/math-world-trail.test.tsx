@@ -44,3 +44,28 @@ describe("Math World trail", () => {
     expect(container.querySelector('[aria-current="step"]')?.textContent).toContain("Aurora Peak");
   });
 });
+
+describe("winding Math World map", () => {
+  it("draws one muted route with a reached portion, checked milestones and a local avatar at the current stop", () => {
+    const { container, rerender } = render(<MathWorldTrail lifetime={5} today={1} expanded member={{ name: "Player", imageSrc: "/avatars/example.png" }} />);
+    const fullRoute = container.querySelector('[data-trail="full"]')?.getAttribute("d");
+    const litRoute = container.querySelector('[data-trail="lit"]')?.getAttribute("d");
+    expect(fullRoute).toBeTruthy();
+    expect(litRoute).toBeTruthy();
+    expect(fullRoute).not.toBe(litRoute);
+    expect(fullRoute?.startsWith(litRoute!)).toBe(true);
+    const trail = within(screen.getByRole("list", { name: "Math World trail" }));
+    expect(trail.getAllByText("Cleared")).toHaveLength(2);
+    expect(trail.getByText("Jelly Jungle").closest("li")).toBe(container.querySelector('[aria-current="step"]'));
+    expect(trail.getByText("Cloud Castle").closest("li")?.getAttribute("data-status")).toBe("locked");
+    const avatar = container.querySelector("[data-world-avatar]")!;
+    expect(avatar.getAttribute("transform")).toBe("translate(78 261)");
+    expect(avatar.querySelector("image")?.getAttribute("href")).toBe("/avatars/example.png");
+    expect(avatar.textContent).toBe("P");
+    rerender(<MathWorldTrail lifetime={14} today={2} expanded member={{ name: "Test", imageSrc: "https://example.com/no-fetch.png" }} />);
+    const updated = container.querySelector("[data-world-avatar]")!;
+    expect(updated.getAttribute("transform")).toBe("translate(77 132)");
+    expect(updated.querySelector("image")).toBeNull();
+    expect(updated.textContent).toBe("T");
+  });
+});

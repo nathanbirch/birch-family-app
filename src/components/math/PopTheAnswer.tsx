@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import type { ChildId, FamilyMember } from "@/config/family";
-import { LEVELS, LEVEL_UP_DAYS, QUEST_DURATION_MS, ROUND_SIZE, mathDate, popQuestion, popStats, type PopQuestInput, type PopQuestResult, type PopStats, type PopInput, type PopProgress, type PopResult } from "@/lib/math/model";
+import { LEVELS, LEVEL_UP_DAYS, QUEST_DURATION_MS, ROUND_SIZE, mathDate, popQuestion, popStats, type PopDifficulty, type PopDifficultyInput, type PopDifficultyResult, type PopQuestInput, type PopQuestResult, type PopStats, type PopInput, type PopProgress, type PopResult } from "@/lib/math/model";
 import styles from "./pop.module.css";
 import { useArcadeAudio } from "./arcadeAudio";
 import { useQuestTimer, type ActiveQuest } from "./useQuestTimer";
@@ -14,19 +14,21 @@ type Props = {
   initialProgress: Record<ChildId, PopProgress>;
   saveAnswer: (input: PopInput) => Promise<PopResult>;
   finishChallenge?: (input: PopQuestInput) => Promise<PopQuestResult>;
+  adjustDifficulty?: (input: PopDifficultyInput) => Promise<PopDifficultyResult>;
   initialDay?: string;
 };
 const QUICK_SECONDS = 12;
 const SPARKS = [0, 1, 2, 3, 4, 5, 6, 7];
 const LOBBY_BUBBLES = ["lavender", "mint", "rose", "amber", "teal", "violet", "pink", "sky"];
 
-export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, finishChallenge, initialDay = "" }: Props) {
+export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, finishChallenge, adjustDifficulty, initialDay = "" }: Props) {
   const [all, setAll] = useState(initialProgress);
   const [child, setChild] = useState<ChildId | null>(null);
   const [view, setView] = useState<"menu" | "world" | "play">("menu");
   const [quick, setQuick] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [adjustmentNotice, setAdjustmentNotice] = useState("");
   const [popped, setPopped] = useState<number | null>(null);
   const [earned, setEarned] = useState(0);
   const [quest, setQuest] = useState<ActiveQuest | null>(null);
@@ -69,10 +71,10 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
     return () => document.removeEventListener("visibilitychange", sync);
   }, [timerKey, roundOver]);
 
-  function answerTime() {
+  function answerTime(at: number) {
     const clock = visibleClock.current;
     if (clock.key !== timerKey) return undefined;
-    return Math.round(Math.min(300_000, Math.max(0, clock.elapsed + (clock.since === null ? 0 : performance.now() - clock.since))));
+    return Math.round(Math.min(300_000, Math.max(0, clock.elapsed + (clock.since === null ? 0 : at - clock.since))));
   }
 
   function choose(next: ChildId | null) {
@@ -85,6 +87,7 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
     if (next) setToday(mathDate());
     setChild(next);
     setFeedback("");
+    setAdjustmentNotice("");
     setQuick(false);
     remaining.current = { key: "", seconds: QUICK_SECONDS };
     setClock(remaining.current);
@@ -152,11 +155,39 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
     }
   }
 
-  async function answer(value: number | null) {
+  async function adjust(direction: PopDifficulty) {
+    if (!child || !question || !progress || !adjustDifficulty || working.current || progress.adjustment) return;
+    working.current = true;
+    setBusy(true);
+    setSaveError(false);
+    setAdjustmentNotice("");
+    try {
+      const result = await adjustDifficulty({ child, questionId: question.id, revision: progress.revision, direction });
+      setAll((all) => ({ ...all, [child]: result.progress }));
+      if (result.outcome === "changed") {
+        setFeedback("");
+        setAdjustmentNotice(direction === "easier" ? "Gentler question selected." : "Stretch question selected.");
+        requestAnimationFrame(() => lead.current?.focus());
+      } else if (result.outcome === "stale") {
+        setFeedback("Another device moved ahead. You’re caught up.");
+      } else {
+        setAdjustmentNotice("This question is already adjusted.");
+      }
+    } catch {
+      setSaveError(true);
+      setFeedback("Couldn’t switch the question. Try again.");
+    } finally {
+      setBusy(false);
+      working.current = false;
+    }
+  }
+
+  async function answer(value: number | null, tappedAt?: number) {
     if (!child || !question || !progress || working.current || roundOver || questWon !== null) return;
     if (value !== null && rejected.includes(value)) return;
     if (value !== null && (sound.effects || sound.music)) sound.activate();
-    const elapsedMs = value === null ? undefined : answerTime();
+    setAdjustmentNotice("");
+    const elapsedMs = value === null || tappedAt === undefined ? undefined : answerTime(tappedAt);
     working.current = true;
     setBusy(true);
     setSaveError(false);
@@ -261,7 +292,7 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
           <button type="button" className={styles.back} onClick={backToMenu}>‹ Game menu</button>
           <h2 className={styles.worldHeading} ref={lead} tabIndex={-1}>Math World</h2>
           <p className={styles.worldIntro}>Earn trail stars with short practice challenges. Explore without starting a game.</p>
-          <MathWorldTrail lifetime={world?.lifetime ?? 0} today={todayQuests} expanded />
+          <MathWorldTrail lifetime={world?.lifetime ?? 0} today={todayQuests} member={member} expanded />
           <div className={styles.worldActions}>
             <button type="button" className={styles.primary} onClick={() => goToGame(true)}>Start a 3-minute challenge</button>
             <button type="button" className={styles.ease} onClick={() => goToGame()}>Play without a timer</button>
@@ -321,6 +352,8 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
             </div>
           ) : (
             <>
+              <div className={styles.challengeRow} data-controls={!!adjustDifficulty}>
+              {adjustDifficulty && <MuscleButton direction="easier" active={progress.adjustment === "easier"} unavailable={busy || !!progress.adjustment} onClick={() => void adjust("easier")} />}
               <div className={styles.prompt} data-coach={rejected.length > 0}>
                 <span aria-hidden="true" className={styles.promptShine}>✦</span>
                 {question.isReview && <span className={styles.reviewBadge}><span aria-hidden="true">↻</span> Review</span>}
@@ -339,11 +372,14 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
                   </div>
                 )}
               </div>
+              {adjustDifficulty && <MuscleButton direction="harder" active={progress.adjustment === "harder"} unavailable={busy || !!progress.adjustment} onClick={() => void adjust("harder")} />}
+              </div>
+              {adjustmentNotice && <span className={styles.srOnly} role="status">{adjustmentNotice}</span>}
               {quick && <div className={styles.clock} aria-label="Time remaining">{seconds}s</div>}
               <div className={styles.answers} role="group" aria-label="Answer bubbles" data-coach={rejected.length > 0}>
                 {question.choices.map((choice, index) => {
                   const dimmed = rejected.includes(choice);
-                  return <button type="button" key={`${question.id}:${choice}`} data-color={index} data-popped={popped === choice} data-missed={dimmed} className={styles.bubble} disabled={busy || dimmed} onClick={() => void answer(choice)} aria-label={String(choice)}>
+                  return <button type="button" key={`${question.id}:${choice}`} data-color={index} data-popped={popped === choice} data-missed={dimmed} className={styles.bubble} disabled={busy || dimmed} onClick={() => void answer(choice, performance.now())} aria-label={String(choice)}>
                     <span className={styles.bubbleFace}><span>{choice}</span></span>
                     {dimmed && <span aria-hidden="true" className={styles.missTag}>×</span>}
                     {popped === choice && <><SparkleBurst />{earned > 0 && <span className={styles.pointBurst} aria-hidden="true">+{earned}</span>}</>}
@@ -351,7 +387,6 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
                 })}
               </div>
               <p className={styles.feedback} role="status">{feedback || (quick ? "Pop it before time runs out!" : "No timer. Take your time.")}</p>
-              {!quick && !saveError && <button className={styles.ease} type="button" disabled={busy} onClick={() => void answer(null)}>Try an easier one</button>}
             </>
           )}
           {stats && <PersonalStats stats={stats} mastered={Object.values(progress.recall).filter((fact) => fact.days >= 3).length} />}
@@ -398,4 +433,20 @@ function PersonalStats({ stats, mastered }: { stats: PopStats; mastered: number 
 function formatQuestTime(ms: number) {
   const seconds = Math.ceil(ms / 1_000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+
+function MuscleButton({ direction, active, unavailable, onClick }: {
+  direction: PopDifficulty; active: boolean; unavailable: boolean; onClick: () => void;
+}) {
+  const label = direction === "easier" ? "Easier question" : "Harder question";
+  return <button
+    type="button" className={styles.muscle} data-strength={direction}
+    aria-label={label} aria-pressed={active} disabled={unavailable} onClick={onClick}>
+    <svg viewBox="0 0 36 36" aria-hidden="true" className={styles.muscleIcon}>
+      <path d="M8.6 24.2c-2.7-3-3.9-7.3-2.4-11.6l1.9-5.1c.4-1.2 1.4-1.8 2.6-1.9l4.3-.3c1.6-.1 2.5 1.2 2.2 2.5l-.7 2.2c-.2.7-.8 1.2-1.5 1.4l-2.4.5-.9 5.3 1.7 2.9c1.4-3.5 4-5.2 7.4-5.1 4.9.1 8.3 3.6 8.7 8.2.4 4.8-3.9 7.8-9.5 8.2-5.5.4-10.6-2.5-11.4-7.2Z" fill="currentColor" />
+      <path d="M15 23.3c1.2-2.7 3.3-4.1 5.9-4.1 2.6 0 4.6 1.4 5.4 3.7M9.7 9l-.8 2.5" fill="none" stroke="white" strokeWidth="1.9" strokeOpacity=".75" strokeLinecap="round" />
+      {direction === "harder" && <path d="m27 6 1.7 2.9L32 10l-3.3 1.1L27 14l-1.5-2.9L22 10l3.5-1.1L27 6Z" fill="#fff4b3" />}
+    </svg>
+  </button>;
 }

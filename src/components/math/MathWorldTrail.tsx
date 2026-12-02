@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import styles from "./math-world.module.css";
 
 export const MATH_WORLD_ZONES = [
@@ -8,6 +11,26 @@ export const MATH_WORLD_ZONES = [
   { name: "Moon Base", theme: "moon", unlockAt: 14 },
   { name: "Aurora Peak", theme: "aurora", unlockAt: 20 },
 ] as const;
+
+const MAP_WIDTH = 360;
+const MAP_HEIGHT = 427;
+const TRAIL_ORIGIN = "M 34 412";
+const TRAIL_STOPS = [
+  { x: 60, y: 372, side: "right", route: "C 35 395 42 379 60 372" },
+  { x: 280, y: 322, side: "left", route: "C 118 337 253 371 280 322" },
+  { x: 78, y: 261, side: "right", route: "C 299 279 140 297 78 261" },
+  { x: 271, y: 194, side: "left", route: "C 32 225 238 237 271 194" },
+  { x: 77, y: 132, side: "right", route: "C 302 150 115 168 77 132" },
+  { x: 282, y: 65, side: "left", route: "C 43 98 244 108 282 65" },
+] as const;
+
+function pathThrough(index: number) {
+  return [TRAIL_ORIGIN, ...TRAIL_STOPS.slice(0, index + 1).map((stop) => stop.route)].join(" ");
+}
+
+const FULL_ROUTE = pathThrough(TRAIL_STOPS.length - 1);
+const destination = (x: number, y: number) => `translate(${x} ${y})`;
+type TrailMember = { name: string; imageSrc?: string };
 
 type World = (typeof MATH_WORLD_ZONES)[number];
 type Theme = World["theme"];
@@ -87,18 +110,148 @@ function Chevron() {
   );
 }
 
-export function MathWorldTrail({ lifetime, today, expanded }: { lifetime: number; today: number; expanded?: boolean }) {
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={styles.check}>
+      <path d="m4 8 2.7 2.6L12 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function TrailMap({ currentIndex, open, member }: { currentIndex: number; open: boolean; member?: TrailMember }) {
+  const pathRef = useRef<SVGPathElement>(null);
+  const avatarRef = useRef<SVGGElement>(null);
+  const gradientId = useId();
+  const clipId = useId();
+  const current = TRAIL_STOPS[currentIndex]!;
+  const reached = pathThrough(currentIndex);
+  const resting = destination(current.x, current.y);
+  const initial = Array.from(member?.name.trim() ?? "")[0]?.toLocaleUpperCase() ?? "★";
+  // The family portraits are local. Never give an external URL to this layer.
+  const portrait = member?.imageSrc?.startsWith("/avatars/") ? member.imageSrc : null;
+  const hasMember = !!member;
+
+  useEffect(() => {
+    const avatar = avatarRef.current;
+    const route = pathRef.current;
+    if (!open || !hasMember || !avatar || !route) return;
+    avatar.setAttribute("transform", resting);
+    const media = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : undefined;
+    if (media?.matches || typeof route.getTotalLength !== "function") return;
+
+    let length: number;
+    try { length = route.getTotalLength(); }
+    catch { return; }
+    if (!Number.isFinite(length) || length <= 0) return;
+
+    let frame = 0;
+    let started: number | undefined;
+    const duration = 650 + currentIndex * 240;
+    function move(time: number) {
+      if (started === undefined) started = time;
+      const elapsed = Math.min(1, (time - started) / duration);
+      const progress = elapsed * elapsed * (3 - 2 * elapsed);
+      try {
+        if (elapsed < 1 && !media?.matches) {
+          const point = route!.getPointAtLength(Math.min(length, progress * length));
+          if (Number.isFinite(point.x) && Number.isFinite(point.y)) {
+            avatar!.setAttribute("transform", destination(point.x, point.y));
+            frame = requestAnimationFrame(move);
+            return;
+          }
+        }
+      } catch { /* Leave a static marker if this engine cannot measure the SVG. */ }
+      avatar!.setAttribute("transform", resting);
+    }
+    // Start immediately at the trailhead; the fallback transform is set above.
+    try {
+      const point = route.getPointAtLength(0);
+      if (Number.isFinite(point.x) && Number.isFinite(point.y)) avatar.setAttribute("transform", destination(point.x, point.y));
+    } catch { return; }
+    frame = requestAnimationFrame(move);
+    return () => {
+      cancelAnimationFrame(frame);
+      avatar.setAttribute("transform", resting);
+    };
+  }, [currentIndex, resting, open, hasMember, member?.name]);
+
+  return (
+    <div className={styles.map} data-map="math-world">
+      <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className={styles.mapDrawing} aria-hidden="true">
+        <defs>
+          <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="150" x2="210" y1="418" y2="52">
+            <stop offset="0" stopColor="#b7ffa2" />
+            <stop offset=".53" stopColor="#8ef6ef" />
+            <stop offset="1" stopColor="#e6bdff" />
+          </linearGradient>
+        </defs>
+        <g className={styles.terrain}>
+          <path d="M0 116C37 142 47 156 32 176S16 222 0 233M0 104c48 30 65 47 44 78S24 231 0 246M0 93c48 26 87 47 57 94S32 239 0 260" />
+          <path d="M360 134c-39 2-60 25-50 43s34 31 50 35m0-93c-50 5-74 30-61 60 10 23 37 39 61 46m0-122c-61 4-92 34-73 77 14 32 47 52 73 59" />
+          <path d="M0 291c19-16 42-11 48 6 9 24-23 35-48 42m0-62c22-15 50-12 60 14 12 32-29 48-60 55" />
+          <path d="M360 341c-48 9-75 38-68 63 2 9 11 16 20 23m48-99c-63 13-89 44-81 80 2 7 6 13 11 19m70-111c-69 14-107 46-95 91 2 7 5 13 9 20" />
+        </g>
+        <g className={styles.mapSparkles}>
+          <path d="M36 29v12m-6-6h12m84 19v8m-4-4h8m183-26v8m-4-4h8m22 110v10m-5-5h10M30 229v7m-3.5-3.5h7m309 42v8m-4-4h8m-110 95v8m-4-4h8m-89 19v10m-5-5h10" />
+          <circle cx="23" cy="196" r="2" /><circle cx="173" cy="57" r="2" /><circle cx="323" cy="249" r="2" /><circle cx="145" cy="387" r="2" />
+        </g>
+        <path d={FULL_ROUTE} className={styles.routeBed} />
+        <path d={FULL_ROUTE} className={styles.routeLocked} data-trail="full" />
+        <path d={reached} className={styles.routeLit} stroke={`url(#${gradientId})`} data-trail="lit" ref={pathRef} />
+        <path d={reached} className={styles.routeDots} />
+        <circle cx="34" cy="412" r="4" className={styles.startDot} />
+      </svg>
+      <ol className={styles.zones} aria-label="Math World trail">
+        {MATH_WORLD_ZONES.map((zone, index) => {
+          const isCurrent = index === currentIndex;
+          const locked = index > currentIndex;
+          const stop = TRAIL_STOPS[index]!;
+          return (
+            <li key={zone.theme} className={styles.zone} data-zone={zone.theme} data-side={stop.side} data-status={isCurrent ? "current" : locked ? "locked" : "unlocked"} aria-current={isCurrent ? "step" : undefined} style={{ "--stop-x": `${100 * stop.x / MAP_WIDTH}%`, "--stop-y": `${100 * stop.y / MAP_HEIGHT}%` } as CSSProperties}>
+              <span className={styles.zonePicture}>
+                <WorldIcon theme={zone.theme} />
+                {!locked && !isCurrent && <span className={styles.checkBadge}><CheckIcon /></span>}
+              </span>
+              <span className={styles.zoneCopy}>
+                <span className={styles.zoneName}>{zone.name}</span>
+                <span className={styles.zoneStatus}>
+                  {locked && <LockIcon />}
+                  {isCurrent ? "You are here" : locked ? `${zone.unlockAt} quests` : "Cleared"}
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className={styles.mapWalker} aria-hidden="true">
+        <defs><clipPath id={clipId}><circle cy="-26" r="14" /></clipPath></defs>
+        {member && (
+          <g transform={resting} ref={avatarRef} data-world-avatar="">
+            <path d="m-7-14 7 9 7-9Z" fill="#fff4cc" />
+            <circle cy="-26" r="16.5" className={styles.walkerRing} />
+            <text y="-25" textAnchor="middle" dominantBaseline="central" className={styles.walkerInitial}>{initial}</text>
+            {portrait && <image key={portrait} href={portrait} x="-14" y="-40" width="28" height="28" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} onError={(event) => event.currentTarget.setAttribute("visibility", "hidden")} />}
+          </g>
+        )}
+      </svg>
+    </div>
+  );
+}
+
+export function MathWorldTrail({ lifetime, today, expanded, member }: { lifetime: number; today: number; expanded?: boolean; member?: TrailMember }) {
   const total = countQuests(lifetime);
   const todayCount = countQuests(today);
   const world = worldForQuests(total);
-  const nextWorld = MATH_WORLD_ZONES.find((zone) => zone.unlockAt > total);
+  const currentIndex = MATH_WORLD_ZONES.indexOf(world);
+  const nextWorld = MATH_WORLD_ZONES[currentIndex + 1];
   const remaining = nextWorld ? nextWorld.unlockAt - total : 0;
   const progressLabel = nextWorld ? `${remaining} more ${remaining === 1 ? "quest" : "quests"} to ${nextWorld.name}` : "All six worlds unlocked!";
   const progressMax = nextWorld ? nextWorld.unlockAt - world.unlockAt : 1;
   const progressValue = nextWorld ? total - world.unlockAt : 1;
+  const [open, setOpen] = useState(!!expanded);
 
   return (
-    <details className={styles.trail} data-world={world.theme} open={expanded}>
+    <details className={styles.trail} data-world={world.theme} open={expanded} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className={styles.summary}>
         <span className={styles.emblem} data-zone={world.theme}><WorldIcon theme={world.theme} /></span>
         <span className={styles.headline}>
@@ -117,22 +270,7 @@ export function MathWorldTrail({ lifetime, today, expanded }: { lifetime: number
           <div className={styles.tally}><span>{total} {total === 1 ? "quest" : "quests"} completed</span><span>{todayCount} today</span></div>
           <progress className={styles.progress} aria-label={nextWorld ? `Progress toward ${nextWorld.name}` : "All worlds unlocked"} value={progressValue} max={progressMax} />
         </div>
-        <ol className={styles.zones} aria-label="Math World trail">
-          {MATH_WORLD_ZONES.map((zone) => {
-            const current = world.theme === zone.theme;
-            const locked = total < zone.unlockAt;
-            return (
-              <li key={zone.theme} className={styles.zone} data-zone={zone.theme} data-status={current ? "current" : locked ? "locked" : "unlocked"} aria-current={current ? "step" : undefined}>
-                <span className={styles.zonePicture}><WorldIcon theme={zone.theme} /></span>
-                <span className={styles.zoneName}>{zone.name}</span>
-                <span className={styles.zoneStatus}>
-                  {locked && <LockIcon />}
-                  {current ? "You are here" : locked ? `${zone.unlockAt} quests` : "Unlocked"}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+        <TrailMap currentIndex={currentIndex} open={open} member={member} />
       </div>
     </details>
   );

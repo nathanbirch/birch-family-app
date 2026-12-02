@@ -45,6 +45,8 @@ export type PopProgress = {
   plan?: string[];
   reviewKeys?: string[];
   support?: number;
+  adjustment?: PopDifficulty;
+  deferredReviewThisRound?: number;
   fastStreak?: number;
   qualifyingDays?: string[];
   world?: { lifetime: number; day: string; today: number; recent: { id: string; day: string; number: number }[] };
@@ -202,25 +204,32 @@ function candidateFacts(level: number, supported: boolean) {
   return withinLevel;
 }
 
-function nextPracticeKey(child: ChildId, progress: PopProgress, step: number, used: string[], support: boolean) {
+function nextPracticeKey(child: ChildId, progress: PopProgress, step: number, used: string[], support: boolean, manual?: PopDifficulty) {
   if (child === "hannah") {
     const topic = GRADE_SIX_TOPICS[(step + progress.round) % GRADE_SIX_TOPICS.length];
     const filtered = GRADE_SIX_BANK.filter((p) => p.topic === topic && !used.includes(p.key));
-    const stretch = !support && ((progress.fastStreak ?? 0) >= 2 || (progress.level > 10 ? step % 2 === 0 : step % 4 === 0));
+    const stretch = !support && (manual === "harder" || (progress.fastStreak ?? 0) >= 2 || (progress.level > 10 ? step % 2 === 0 : step % 4 === 0));
     const preferred = filtered.filter((p) => p.stretch === stretch);
     const candidates = preferred.length ? preferred : filtered;
     return candidates[mix(progress.level * 241 + progress.round * 179 + step * 37) % candidates.length]?.key;
   }
-  const countLevel = support ? Math.max(1, progress.level - 2) : progress.level + ((progress.fastStreak ?? 0) >= 3 ? 1 : 0);
-  const counts = countFacts(countLevel).filter((f) => progress.level !== 1 || f.answer <= 5);
-  const remaining = [...candidateFacts(progress.level, support), ...counts].filter((fact) => !used.includes(fact.key));
+  const targetLevel = manual === "harder" ? Math.min(LEVELS.length, progress.level + 1) : progress.level;
+  const countLevel = support ? Math.max(1, targetLevel - 2) : targetLevel + ((progress.fastStreak ?? 0) >= 3 ? 1 : 0);
+  const counts = countFacts(countLevel).filter((f) => targetLevel !== 1 || f.answer <= 5);
+  const remaining = [...candidateFacts(targetLevel, support), ...counts].filter((fact) => !used.includes(fact.key));
   const canMix = progress.level >= 4;
   const operationOrder = progress.level >= 8
     ? ["×", "+", "÷", "−", "×", "÷"] : progress.level >= 6
       ? ["×", "+", "×", "−"] : ["−", "+", "−"];
   const focus = step % 4 === 2 ? "skip" : canMix ? operationOrder[step % operationOrder.length] : "+";
   const matches = remaining.filter((fact) => fact.op === focus);
-  const candidates = matches.length ? matches : remaining;
+  let candidates = matches.length ? matches : remaining;
+  if (manual === "harder") {
+    const carried = new Set(candidateFacts(progress.level, false).map((f) => f.key));
+    const stretch = candidates.filter((f) => !carried.has(f.key) && (f.op !== "skip" || f.right >= 2));
+    if (stretch.length) candidates = stretch;
+    else candidates = [...candidates].sort((a,b)=>Math.max(b.left,b.right,b.answer)-Math.max(a.left,a.right,a.answer)).slice(0,Math.max(1,Math.ceil(candidates.length / 4)));
+  }
   if (!candidates.length) return undefined;
   const seed = [...child].reduce((value, char) => (value * 31 + char.charCodeAt(0)) | 0, 0);
   return candidates[mix(seed + progress.level * 241 + progress.round * 179 + step * 17) % candidates.length]?.key;
@@ -265,6 +274,45 @@ export function popPoints(firstTry: boolean, elapsedMs?: number) {
   return 100 + speed;
 }
 
+export type PopDifficulty = "easier" | "harder";
+export type PopDifficultyInput = { child: ChildId; revision: number; questionId: string; direction: PopDifficulty };
+export type PopDifficultyResult = { progress: PopProgress; outcome: "changed" | "unchanged" | "stale" };
+
+function existingRound(child: ChildId, state: PopProgress) {
+  return Array.from({length: ROUND_SIZE}, (_, step) => {
+    const planned = state.plan?.[step];
+    return planned && (child !== "hannah" || gradeSixProblem(planned))
+      ? planned : popQuestion(child, { level: state.level, round: state.round, step }).key;
+  });
+}
+
+/** A preference, not a miss, and not a manual promotion. */
+export function changePopDifficulty(state: PopProgress, input: PopDifficultyInput): PopDifficultyResult {
+  const original = popQuestion(input.child, state);
+  if (input.revision !== state.revision || input.questionId !== original.id)
+    return { progress: state, outcome: "stale" };
+  if (state.adjustment) return { progress: state, outcome: "unchanged" };
+  const plan = existingRound(input.child, state);
+  const reviewKeys = state.reviewKeys ?? [];
+  const replacement = nextPracticeKey(input.child, state, state.step, plan, input.direction === "easier", input.direction);
+  if (!replacement || replacement === original.key) return { progress: state, outcome: "unchanged" };
+  plan[state.step] = replacement;
+  let deferred = state.deferredReviewThisRound ?? 0;
+  if (original.isReview) {
+    const slot = plan.findIndex((key, index) => index > state.step && !reviewKeys.includes(key));
+    if (slot !== -1) plan[slot] = original.key;
+    else deferred++;
+  }
+  return {
+    outcome: "changed",
+    progress: {
+      ...state, plan, revision: state.revision + 1, adjustment: input.direction,
+      support: input.direction === "easier" ? Math.max(state.support ?? 0, 2) : 0,
+      deferredReviewThisRound: deferred,
+    },
+  };
+}
+
 export type PopInput = { child: ChildId; revision: number; questionId: string; answer: number | null; elapsedMs?: number };
 export type PopFeedback = "correct" | "retry" | "timeout" | "stale";
 export type PopResult = { progress: PopProgress; feedback: PopFeedback; points?: number };
@@ -294,6 +342,7 @@ export function applyPopAnswer(state: PopProgress, input: PopInput, day: string)
   if (input.answer !== null && !right)
     return { progress: { ...next, assisted: true }, feedback: "retry" };
   next.step++;
+  delete next.adjustment;
   next.assisted = false;
   const slower = input.elapsedMs !== undefined && input.elapsedMs >= SLOW_ANSWER_MS;
   next.support = !right || state.assisted || slower ? 3 : Math.max(0, (state.support ?? 0) - 1);
@@ -336,7 +385,7 @@ export function applyPopAnswer(state: PopProgress, input: PopInput, day: string)
     };
   }
   if (next.step === ROUND_SIZE) {
-    const necessaryReview = Math.ceil(stats.reviewSeenThisRound * 2 / 3);
+    const necessaryReview = Math.ceil((stats.reviewSeenThisRound + (state.deferredReviewThisRound ?? 0)) * 2 / 3);
     const solidRound = next.score >= ADVANCE_SCORE && stats.reviewCorrectThisRound >= necessaryReview && (stats.normalCorrectThisRound ?? 0) >= 4;
     const practiceDays = [...new Set([...(state.qualifyingDays ?? []), ...(solidRound ? [day] : [])])].slice(-LEVEL_UP_DAYS);
     const levelUp = solidRound && practiceDays.length >= LEVEL_UP_DAYS && next.level < LEVELS.length;
@@ -350,15 +399,14 @@ export function applyPopAnswer(state: PopProgress, input: PopInput, day: string)
     stats.reviewSeenThisRound = 0;
     stats.reviewCorrectThisRound = 0;
     stats.normalCorrectThisRound = 0;
+    delete next.deferredReviewThisRound;
     next.level += levelUp ? 1 : 0;
     next.step = 0;
     next.round++;
     next.score = 0;
     Object.assign(next, planRound(input.child, next, day));
   } else {
-    const existing = state.plan ?? Array.from({ length: ROUND_SIZE }, (_, step) =>
-      popQuestion(input.child, { level: state.level, round: state.round, step }).key
-    );
+    const existing = existingRound(input.child, state);
     const scheduled = existing[next.step];
     if (!scheduled || !state.reviewKeys?.includes(scheduled)) {
       const replace = nextPracticeKey(input.child, next, next.step, existing.filter((_, index) => index !== next.step), next.support > 0);

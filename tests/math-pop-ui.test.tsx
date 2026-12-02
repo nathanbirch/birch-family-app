@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { expect, it, vi } from "vitest";
 import { CHILD_IDS, getPerson, type ChildId } from "@/config/family";
 import { PopTheAnswer } from "@/components/math/PopTheAnswer";
-import { applyPopAnswer, initialProgress, popQuestion, type PopInput, type PopProgress } from "@/lib/math/model";
+import { applyPopAnswer, changePopDifficulty, initialProgress, popQuestion, type PopInput, type PopProgress } from "@/lib/math/model";
 
 const roster = CHILD_IDS.map((id) => ({ ...getPerson(id), id }));
 const starting = () => Object.fromEntries(CHILD_IDS.map((id) => [id, initialProgress(id)])) as Record<ChildId, PopProgress>;
@@ -112,4 +112,24 @@ it("opens a player menu, shows the full world trail without starting, and lets t
   fireEvent.click(screen.getByRole("button", { name: /Pop the Answer/ }));
   expect(screen.getByRole("group", { name: "Answer bubbles" })).toBeTruthy();
   expect(write).not.toHaveBeenCalled();
+});
+
+it("shows icon-only controls and swaps the question without a diary or score write", async () => {
+  const state = starting();
+  const save = vi.fn();
+  const adjust = vi.fn(async (input) => changePopDifficulty(state[input.child as ChildId],input));
+  render(<PopTheAnswer childrenProfiles={roster} initialProgress={state} saveAnswer={save} adjustDifficulty={adjust} />);
+  fireEvent.click(screen.getByRole("button", { name: /James/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Pop the Answer/ }));
+  const easier = screen.getByRole("button", {name:"Easier question"});
+  const harder = screen.getByRole("button", {name:"Harder question"});
+  expect(easier.textContent).toBe("");
+  expect(harder.textContent).toBe("");
+  expect(easier.querySelector("svg")).toBeTruthy();
+  expect(harder.querySelector("svg")).toBeTruthy();
+  fireEvent.click(harder);
+  await waitFor(() => expect(harder.getAttribute("aria-pressed")).toBe("true"));
+  expect(screen.getByText("1 / 10")).toBeTruthy();
+  expect(save).not.toHaveBeenCalled();
+  expect(adjust).toHaveBeenCalledTimes(1);
 });

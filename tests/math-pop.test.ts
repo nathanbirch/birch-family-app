@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CHILD_IDS, type ChildId } from "@/config/family";
 import { GRADE_SIX_TOPICS } from "@/lib/math/gradeSix";
-import { LEVELS, applyPopAnswer, initialProgress, planPopRound, popPoints, popQuestion, popStats, type PopProgress } from "@/lib/math/model";
+import { LEVELS, applyPopAnswer, changePopDifficulty, initialProgress, planPopRound, popPoints, popQuestion, popStats, type PopProgress } from "@/lib/math/model";
 
 const day = "2026-12-02";
 const answer = (child: ChildId, state: PopProgress, value: number | null, at = day, elapsedMs?: number) =>
@@ -146,4 +146,39 @@ describe("Pop the Answer practice engine", () => {
     }
     expect(progress.recall[fact.key]).toMatchObject({ days: 3, lastCorrectDay: "2026-12-14" });
   });
+});
+
+
+it("replaces a bubble without scoring or demoting and keeps a missed review in the round", () => {
+  const child = "clara";
+  const start = initialProgress(child);
+  const keys = planPopRound(child, start, day);
+  const original = popQuestion(child, {...start, plan:keys});
+  const state = {...start, plan:keys, reviewKeys:[original.key], recall:{[original.key]:{days:0,lastMissedDay:day}}};
+  const input = {child, revision:state.revision, questionId:original.id, direction:"easier"} as const;
+  const change = changePopDifficulty(state,input);
+  expect(change.outcome).toBe("changed");
+  expect(change.progress).toMatchObject({level:start.level, step:start.step, score:start.score, adjustment:"easier"});
+  expect(change.progress.recall).toBe(state.recall);
+  expect(change.progress.plan?.slice(1)).toContain(original.key);
+  expect(popStats(change.progress)).toEqual(popStats(start));
+  const q = popQuestion(child,change.progress);
+  expect(q.id).not.toBe(original.id);
+  expect(q.answer).toBeLessThanOrEqual(15);
+  expect(changePopDifficulty(change.progress,input).outcome).toBe("stale");
+  expect(changePopDifficulty(change.progress,{...input,revision:change.progress.revision,questionId:q.id,direction:"harder"}).outcome).toBe("unchanged");
+  const finished = answer(child, change.progress, q.answer);
+  expect(finished.progress.adjustment).toBeUndefined();
+  expect(popQuestion(child,finished.progress).id).not.toBe(q.id);
+});
+
+it("can stretch a beginner without moving them out of their current level", () => {
+  const child = "james";
+  const start = initialProgress(child);
+  const q = popQuestion(child,start);
+  const change = changePopDifficulty(start,{child,direction:"harder",revision:start.revision,questionId:q.id});
+  expect(change.outcome).toBe("changed");
+  expect(change.progress.level).toBe(1);
+  expect(popQuestion(child, change.progress).answer).toBeGreaterThan(5);
+  expect(change.progress.score).toBe(0);
 });

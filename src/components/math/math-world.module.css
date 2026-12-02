@@ -73,29 +73,90 @@
 .progress::-webkit-progress-bar { background: #c6b8ff38; }
 .progress::-webkit-progress-value { background: linear-gradient(90deg, #c2aaff, var(--zone-bright)); border-radius: 999px; }
 .progress::-moz-progress-bar { background: linear-gradient(90deg, #c2aaff, var(--zone-bright)); border-radius: 999px; }
-.zones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .46rem; list-style: none; margin: 0; padding: 0; }
-.zone {
-  min-width: 0;
+/* The map is one continuous route. SVG waypoints and HTML labels use
+ * the same coordinates, so the route stays lined up at narrow widths. */
+.map {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 29rem);
+  aspect-ratio: 360 / 427;
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid #d2bbe14a;
+  border-radius: .95rem;
+  background:
+    radial-gradient(ellipse at 89% 10%, #714082a3, transparent 37%),
+    radial-gradient(ellipse at 0% 58%, #2a507ba8, transparent 48%),
+    radial-gradient(ellipse at 30% 105%, #2f7157, transparent 53%),
+    linear-gradient(165deg, #28234a 12%, #1c1a40 66%, #212d51);
+}
+.mapDrawing, .mapWalker { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.mapWalker { z-index: 2; }
+.terrain { fill: none; stroke: #ded9ff; stroke-width: 1.2; opacity: .15; }
+.mapSparkles { fill: #faf7d8; stroke: #faf7d8; stroke-width: 1.6; stroke-linecap: round; opacity: .42; }
+.routeBed, .routeLocked, .routeLit, .routeDots { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.routeBed { stroke: #171636; stroke-width: 16; opacity: .78; }
+.routeLocked { stroke: #9d97be; stroke-width: 9; opacity: .48; }
+.routeLit { stroke-width: 10; filter: drop-shadow(0 0 4px #9dfaddb0); }
+.routeDots { stroke: #183553; stroke-dasharray: 1 8; stroke-width: 2.1; opacity: .62; }
+.startDot { fill: #e0ffa5; stroke: #193747; stroke-width: 1.8; }
+.zones { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.zone { position: absolute; width: 0; height: 0; left: var(--stop-x); top: var(--stop-y); }
+.zonePicture {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: clamp(2rem, 9vw, 3.08rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 2px 5px #181233;
+}
+.worldIcon { width: 100%; height: 100%; max-width: 3rem; max-height: 3rem; }
+.zoneCopy {
+  position: absolute;
+  top: 0;
+  display: grid;
+  align-content: center;
+  width: max-content;
+  max-width: 7.6rem;
+  gap: .07rem;
+  padding: .24rem .39rem;
+  border: 1px solid #cbbaf043;
+  border-radius: .45rem;
+  background: #1e1a3eec;
+  transform: translateY(-50%);
+}
+.zone[data-side="right"] .zoneCopy { left: clamp(1.24rem, 5.25vw, 1.9rem); }
+.zone[data-side="left"] .zoneCopy { right: clamp(1.24rem, 5.25vw, 1.9rem); text-align: right; }
+.zoneName { font-size: clamp(.64rem, 2.6vw, .81rem); line-height: 1.13; font-weight: 890; }
+.zoneStatus { display: inline-flex; align-items: center; gap: .14rem; line-height: 1.12; font-size: .61rem; color: #e2dcf4; }
+.zone[data-side="left"] .zoneStatus { justify-content: end; }
+.lock { height: .65rem; width: .65rem; flex: none; }
+.zone[data-status="locked"] .zonePicture { filter: saturate(.2); opacity: .76; }
+.zone[data-status="locked"] .zoneCopy { color: #dfd7ef; background: #221d43df; }
+.zone[data-status="current"] .zonePicture { box-shadow: 0 0 0 3px #fff3a564, 0 0 15px #fff5a6a1; border-color: #fef6bb; }
+.zone[data-status="current"] .zoneCopy { border-color: #ffe99fa1; box-shadow: 0 0 .6rem #fff2af38; }
+.zone[data-status="current"] .zoneStatus { color: #ffefb0; font-weight: 850; }
+.zone[data-status="unlocked"] .zonePicture { box-shadow: 0 0 .6rem #a5ffe2a0, inset 0 0 .35rem #d1ffe498; }
+.zone[data-status="unlocked"] .zoneStatus { color: #baffd6; font-weight: 850; }
+.checkBadge {
+  position: absolute;
+  right: -.23rem;
+  bottom: -.12rem;
   display: grid;
   place-items: center;
-  align-content: start;
-  grid-template-rows: 2.55rem auto auto;
-  gap: .24rem;
-  text-align: center;
-  border: 1px solid #f0deff33;
-  border-radius: .78rem;
-  padding: .38rem .16rem .49rem;
-  background: #1c1845a0;
+  width: .95rem;
+  height: .95rem;
+  color: #153f3a;
+  background: #b9ffb5;
+  border: 1px solid #183c4e;
+  border-radius: 100%;
+  box-shadow: 0 0 .36rem #a5f9c585;
 }
-.zonePicture { width: 2.6rem; height: 2.44rem; border-radius: .74rem; }
-.worldIcon { width: 100%; height: 100%; max-width: 3rem; max-height: 3rem; }
-.zoneName { font-size: .73rem; line-height: 1.16; font-weight: 850; }
-.zoneStatus { display: inline-flex; align-items: center; justify-content: center; gap: .15rem; line-height: 1.12; font-size: .64rem; color: #f0dcff; }
-.lock { height: .6rem; width: .6rem; flex: none; }
-.zone[data-status="locked"] .zonePicture { filter: saturate(.48); opacity: .8; }
-.zone[data-status="current"] { border-color: var(--zone-bright); box-shadow: inset 0 0 0 1px var(--zone-bright); background: #31234f; }
-.zone[data-status="current"] .zoneStatus { color: var(--zone-bright); font-weight: 850; }
-.zone[data-status="unlocked"] .zoneStatus { color: #bbf9d5; }
+.check { width: .67rem; height: .67rem; }
+.walkerRing { fill: #46336b; stroke: #fff4cc; stroke-width: 2.7; filter: drop-shadow(0 2px 4px #0e1039); }
+.walkerInitial { fill: #fff6cd; font-size: 15px; font-weight: 900; }
 
 .emblem[data-zone="meadow"], .zone[data-zone="meadow"] { --island-top: #377e58; --island-base: #134a46; --island-edge: #9eecb2; }
 .emblem[data-zone="reef"], .zone[data-zone="reef"] { --island-top: #4176a3; --island-base: #1c3e73; --island-edge: #90eaff; }
@@ -104,10 +165,6 @@
 .emblem[data-zone="moon"], .zone[data-zone="moon"] { --island-top: #6664ab; --island-base: #272651; --island-edge: #d2c5ff; }
 .emblem[data-zone="aurora"], .zone[data-zone="aurora"] { --island-top: #855395; --island-base: #492d76; --island-edge: #ffcbef; }
 
-@media (min-width: 375px) {
-  .zones { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 @media (min-width: 660px) {
   .summary, .content { padding-inline: .88rem; }
-  .zones { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
