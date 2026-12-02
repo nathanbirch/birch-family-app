@@ -72,3 +72,57 @@
 .page[data-picker=true] .avatar { width: clamp(2.65rem,12vw,4.15rem); }
 @keyframes lobby-float { from { transform: translate(0, -7px); } to { transform: translate(6px, 12px); } }
 @media (prefers-reduced-motion: reduce) { .arcadeBackdrop i { animation: none; } }
+
+/* Visual coaching: the tapped bubble deflates; the other answers invite a retry. Hit targets stay still. */
+.page[data-play=true] .hero { margin-bottom: .7rem; padding: .75rem 1rem; border-radius: 1.35rem; }
+.page[data-play=true] .hero h1 { font-size: clamp(1.55rem, 6vw, 2.5rem); }
+.page[data-play=true] .hero p { display: none; }
+.page[data-play=true] .hero .eyebrow { font-size: .66rem; }
+.game { background: radial-gradient(ellipse at 52% 48%,#72358e,transparent 73%),radial-gradient(ellipse at 98% 94%,#196c86,transparent 63%),linear-gradient(157deg,#27164b,#3a1f68 61%,#23336c); overflow: hidden; }
+.audio { display: flex; justify-content: center; gap: .42rem; margin: .1rem 0 .5rem; }
+.audio button { display: inline-flex; align-items: center; gap: .33rem; min-height: 44px; padding: .28rem .7rem; border-radius: 100px; color: #fff7ff; border: 1px solid #ffffff50; font-size: .77rem; font-weight: 750; }
+.audio button[aria-pressed=false] { color: #e4cbed; background: #210f4150; border-style: dashed; }
+.audio button[aria-pressed=true] { background: #fdc1ff21; }
+.audio button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.prompt { position: relative; width: fit-content; max-width: 100%; min-width: min(14rem, 100%); margin: .8rem auto .45rem; padding: .6rem .8rem .48rem; border: 1px solid #ffdcff64; border-radius: 1.15rem; background: linear-gradient(110deg,#170d3d80,#27206392); box-shadow: 0 .32rem 1rem #170f424d; }
+.promptShine { position: absolute; color: #ffdb93; top: -.55rem; right: .36rem; }
+.prompt[data-coach=true] { box-shadow: 0 0 1.2rem #e49dff77; }
+.prompt[data-coach=true] .dots span { animation: count-glow .58s ease-in-out 2 alternate; }
+.prompt[data-coach=true] .dots span:last-child { animation-delay: .22s; }
+.answers { padding: .6rem .3rem .45rem; }
+.bubble { display: grid; place-items: center; position: relative; animation: none; isolation: isolate; border: none; box-shadow: none; background: none; --bubble-light: #fae3ff; --bubble-deep: #c77bff; }
+.bubble[data-color="1"] { background: none; --bubble-delay: -.85s; --bubble-light: #ccfff9; --bubble-deep: #49d4c9; }
+.bubble[data-color="2"] { background: none; --bubble-delay: -.35s; --bubble-light: #fff5ce; --bubble-deep: #ffb450; }
+.bubble[data-color="3"] { background: none; --bubble-delay: -1.65s; --bubble-light: #ffd9ee; --bubble-deep: #fc7fb7; }
+.bubbleFace { animation: float 2.9s ease-in-out var(--bubble-delay,0s) infinite alternate; position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; border: 2px solid #fffaf4bd; background: radial-gradient(circle at 27% 23%,#fffdf0f0,transparent 30%),radial-gradient(circle at 73% 77%,#ffffff48,transparent 34%),linear-gradient(142deg,var(--bubble-light),var(--bubble-deep)); box-shadow: inset -.24rem -.33rem .8rem #522b8c53,0 .3rem .9rem #1a113999; }
+.bubbleFace:after { content: ""; position: absolute; width: 26%; height: 12%; left: 18%; top: 15%; border-radius: 50%; background: #fffd; transform: rotate(-32deg); filter: blur(1px); }
+.bubble:not(:disabled):active .bubbleFace { transform: scale(.9); }
+.answers[data-coach=true] .bubble:not([data-missed=true]):not([data-popped=true]) .bubbleFace { animation: come-try .55s ease-in-out 2 alternate; }
+.bubble[data-missed=true] { cursor: default; }
+.bubble[data-missed=true] .bubbleFace { opacity: .43; filter: saturate(.37); transform: scale(.78); animation: mistap .34s ease-out both; }
+.missTag { position: absolute; bottom: 6%; right: 2%; display: grid; place-content: center; border-radius: 50%; width: 1.6rem; height: 1.6rem; color: #ffeafb; font-size: 1.17rem; line-height: 1; background: #3a235e; border: 1px solid #ffd8ff82; }
+.bubble[data-popped=true] { animation: none; }
+.bubble[data-popped=true] .bubbleFace { animation: bubble-pop .34s ease-out both; }
+.burst { position: absolute; inset: 42%; pointer-events: none; z-index: 1; }
+.burst i { --angle: 0deg; --spark-color:#fff4b4; position: absolute; inset: 0; opacity: 0; background: var(--spark-color); clip-path: polygon(50% 0%,60% 36%,100% 50%,60% 62%,50% 100%,38% 62%,0% 50%,38% 36%); animation: fizz .44s cubic-bezier(.1,.6,.2,1) both; }
+.burst i:nth-child(2) { --angle: 45deg; --spark-color: #98fff1; }
+.burst i:nth-child(3) { --angle: 90deg; --spark-color: #ffb9eb; }
+.burst i:nth-child(4) { --angle: 135deg; --spark-color: #ffda82; }
+.burst i:nth-child(5) { --angle: 180deg; }
+.burst i:nth-child(6) { --angle: 225deg; --spark-color: #98fff1; }
+.burst i:nth-child(7) { --angle: 270deg; --spark-color: #ffb9eb; }
+.burst i:nth-child(8) { --angle: 315deg; --spark-color: #ffda82; }
+.celebrate .star { position: relative; width: 4.5rem; margin: auto; text-shadow: 0 0 1rem #ffd979; animation: round-star .8s cubic-bezier(.18,1.35,.4,1) both; }
+.celebrate .burst i { animation-duration: .88s; }
+@keyframes mistap { 0% { transform: scale(1); } 25% { transform: translateX(-5px) rotate(-6deg) scale(.92); } 65% { transform: translateX(4px) rotate(4deg) scale(.82); } 100% { transform: scale(.78); } }
+@keyframes come-try { from { box-shadow: 0 .3rem .9rem #1a113999; } to { box-shadow: 0 0 0 3px #fff5,0 0 1.3rem var(--bubble-light); } }
+@keyframes count-glow { from { opacity: .6; transform: translateY(0); } to { opacity: 1; transform: translateY(-3px); filter: drop-shadow(0 0 5px #fff); } }
+@keyframes bubble-pop { 0% { opacity: 1; transform: scale(.93); } 35% { opacity: 1; transform: scale(1.16); } 100% { opacity: 0; transform: scale(1.26); } }
+@keyframes fizz { from { opacity: 1; transform: rotate(var(--angle)) translateX(.65rem) scale(.36); } 44% { opacity: 1; } to { opacity: 0; transform: rotate(var(--angle)) translateX(3.8rem) scale(1.08); } }
+@keyframes round-star { from { transform: scale(.55) rotate(-16deg); opacity: .35; } to { transform: scale(1) rotate(0deg); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .bubble .bubbleFace, .bubble[data-missed=true] .bubbleFace, .bubble[data-popped=true] .bubbleFace, .prompt[data-coach=true] .dots span, .answers[data-coach=true] .bubble:not([data-missed=true]):not([data-popped=true]) .bubbleFace, .celebrate .star, .burst i { animation: none; }
+  .bubble[data-popped=true] { opacity: 1; }
+  .bubble[data-popped=true] .bubbleFace { opacity: .65; box-shadow: 0 0 0 3px #fff7be; }
+  .answers[data-coach=true] .bubble:not([data-missed=true]) .bubbleFace { box-shadow: 0 0 0 2px #fff5; }
+}

@@ -49,3 +49,40 @@ it("does not advance or claim a save when it fails", async () => {
   await waitFor(() => expect(screen.getByRole("status").textContent).toContain("didn’t save"));
   expect(screen.getByText("1 / 10")).toBeTruthy();
 });
+
+it("visually rules out a missed bubble, coaches the next pick, and honors independent sound controls", async () => {
+  window.localStorage.clear();
+  const started = starting();
+  const save = vi.fn(async (input: PopInput) => {
+    const result = applyPopAnswer(started[input.child], input, "2026-12-02");
+    started[input.child] = result.progress;
+    return result;
+  });
+  const view = render(<PopTheAnswer childrenProfiles={roster} initialProgress={{ ...started }} saveAnswer={save} />);
+  fireEvent.click(screen.getByRole("button", { name: /James/ }));
+  const music = screen.getByRole("button", { name: "Music" });
+  const sounds = screen.getByRole("button", { name: "Sounds" });
+  fireEvent.click(music);
+  expect(music.getAttribute("aria-pressed")).toBe("false");
+  expect(sounds.getAttribute("aria-pressed")).toBe("true");
+  const q = popQuestion("james", started.james);
+  const group = screen.getByRole("group", {name:"Answer bubbles"});
+  const wrong = within(group).getByRole("button", { name: String(q.choices.find((value) => value !== q.answer)) }) as HTMLButtonElement;
+  fireEvent.click(wrong);
+  await waitFor(() => expect(wrong.dataset.missed).toBe("true"));
+  expect(wrong.disabled).toBe(true);
+  expect(wrong.textContent).toContain("×");
+  expect(group.dataset.coach).toBe("true");
+  expect(screen.getByText("1 / 10")).toBeTruthy();
+  fireEvent.click(wrong);
+  expect(save).toHaveBeenCalledTimes(1);
+  fireEvent.click(within(group).getByRole("button", { name: String(q.answer) }));
+  await waitFor(() => expect(group.querySelector('[data-popped="true"]')?.querySelectorAll("i")).toHaveLength(8));
+  await waitFor(() => expect(screen.getByText("2 / 10")).toBeTruthy());
+  expect(started.james.score).toBe(0);
+  view.unmount();
+  render(<PopTheAnswer childrenProfiles={roster} initialProgress={{ ...started }} saveAnswer={save} />);
+  fireEvent.click(screen.getByRole("button", { name: /James/ }));
+  expect(screen.getByRole("button", {name:"Music"}).getAttribute("aria-pressed")).toBe("false");
+  window.localStorage.clear();
+});

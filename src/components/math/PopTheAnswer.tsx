@@ -4,6 +4,7 @@ import { Avatar } from "@/components/Avatar";
 import type { ChildId, FamilyMember } from "@/config/family";
 import { LEVELS, ROUND_SIZE, popQuestion, type PopInput, type PopProgress, type PopResult } from "@/lib/math/model";
 import styles from "./pop.module.css";
+import { useArcadeAudio } from "./arcadeAudio";
 
 type Profile = FamilyMember & { id: ChildId };
 type Props = {
@@ -12,6 +13,7 @@ type Props = {
   saveAnswer: (input: PopInput) => Promise<PopResult>;
 };
 const QUICK_SECONDS = 12;
+const SPARKS = [0, 1, 2, 3, 4, 5, 6, 7];
 const LOBBY_BUBBLES = ["lavender", "mint", "rose", "amber", "teal", "violet", "pink", "sky"];
 
 export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: Props) {
@@ -21,6 +23,8 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [popped, setPopped] = useState<number | null>(null);
+  const [misses, setMisses] = useState<{ questionId: string; choices: number[] }>({ questionId: "", choices: [] });
+  const sound = useArcadeAudio(child !== null);
   const [roundOver, setRoundOver] = useState(false);
   const [clock, setClock] = useState({ key: "", seconds: QUICK_SECONDS });
   const [saveError, setSaveError] = useState(false);
@@ -30,11 +34,15 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
   const member = childrenProfiles.find((candidate) => candidate.id === child);
   const progress = child ? all[child] : null;
   const question = child && progress ? popQuestion(child, progress) : null;
+  const rejected = misses.questionId === question?.id ? misses.choices : [];
   const timerKey = child && question ? child + ":" + question.id : "";
   const seconds = clock.key === timerKey ? clock.seconds : QUICK_SECONDS;
   const remaining = useRef({ key: "", seconds: QUICK_SECONDS });
 
   function choose(next: ChildId | null) {
+    if (!next) sound.leave();
+    else if (sound.effects || sound.music) sound.activate();
+    setMisses({ questionId: "", choices: [] });
     setChild(next);
     setFeedback("");
     setQuick(false);
@@ -48,6 +56,8 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
 
   async function answer(value: number | null) {
     if (!child || !question || !progress || working.current || roundOver) return;
+    if (value !== null && rejected.includes(value)) return;
+    if (value !== null && (sound.effects || sound.music)) sound.activate();
     working.current = true;
     setBusy(true);
     setSaveError(false);
@@ -55,15 +65,24 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
       const result = await saveAnswer({ child, revision: progress.revision, questionId: question.id, answer: value });
       if (result.feedback === "correct") {
         setPopped(value);
+        sound.cue(result.progress.round > progress.round ? "round" : "pop");
         setFeedback(progress.assisted ? "You got it!" : "Pop! You got it.");
-        await new Promise((resolve) => window.setTimeout(resolve, 250));
+        await new Promise((resolve) => window.setTimeout(resolve, 450));
       } else if (result.feedback === "retry") {
+        if (value !== null) {
+          setMisses((old) => ({
+            questionId: question.id,
+            choices: [...(old.questionId === question.id ? old.choices : []), value],
+          }));
+          sound.cue("retry");
+        }
         const hint = question.op === "+" ? "Start with the bigger number and count up."
           : question.op === "−" ? "Start with the first number and count back."
           : question.op === "×" ? `Think of ${question.left} groups of ${question.right}.`
           : `What times ${question.right} makes ${question.left}?`;
         setFeedback(`Try another bubble! ${hint}`);
       } else if (result.feedback === "timeout") {
+        if (result.progress.round > progress.round) sound.cue("round");
         setFeedback(`That one was ${question.answer}. Next bubble!`);
       } else {
         setFeedback("You had newer progress on another device. You’re caught up.");
@@ -94,7 +113,7 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
   }, [timerKey, quick, busy, saveError, roundOver]);
 
   return (
-    <main className={styles.page} data-picker={!member}>
+    <main className={styles.page} data-picker={!member} data-play={!!member}>
       {!member && <div className={styles.arcadeBackdrop} aria-hidden="true">
         {LOBBY_BUBBLES.map((tint) => <i key={tint} data-tint={tint} />)}
       </div>}
@@ -121,16 +140,20 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
             <button type="button" disabled={busy} className={styles.back} onClick={() => choose(null)}>‹ Pick a player</button>
             <label className={styles.quick}><input type="checkbox" checked={quick} onChange={(event) => setQuick(event.target.checked)} disabled={busy || roundOver} /> Quick Pop</label>
           </div>
+          <div className={styles.audio} aria-label="Arcade audio" role="group">
+            <button type="button" aria-pressed={sound.music} onClick={() => sound.toggle("music")}><MusicIcon /> Music</button>
+            <button type="button" aria-pressed={sound.effects} onClick={() => sound.toggle("effects")}><SpeakerIcon /> Sounds</button>
+          </div>
           <div className={styles.player}>
             <div><strong>{member.name} · Level {progress.level}</strong><br /><small>{LEVELS[progress.level - 1]}</small></div>
-            <span className={styles.badge}>{progress.step + 1} / {ROUND_SIZE}</span>
+            <span className={styles.badge}>{roundOver ? ROUND_SIZE : progress.step + 1} / {ROUND_SIZE}</span>
           </div>
-          <div className={styles.progress} aria-label={`${progress.step} questions completed in this round`}>
-            {Array.from({ length: ROUND_SIZE }, (_, i) => <i key={i} data-filled={i < progress.step} />)}
+          <div className={styles.progress} aria-label={`${roundOver ? ROUND_SIZE : progress.step} questions completed in this round`}>
+            {Array.from({ length: ROUND_SIZE }, (_, i) => <i key={i} data-filled={roundOver || i < progress.step} />)}
           </div>
           {roundOver && progress.lastRound ? (
             <div className={styles.celebrate}>
-              <div aria-hidden="true" className={styles.star}>✦</div>
+              <div aria-hidden="true" className={styles.star}>✦<SparkleBurst /></div>
               <h2>{progress.lastRound.levelUp ? "Level up!" : "Round complete!"}</h2>
               <p>{progress.lastRound.score} of {ROUND_SIZE} on the first try. Your progress is saved.</p>
               <p>{Object.values(progress.recall).filter((fact) => fact.days >= 3).length} facts remembered across three days.</p>
@@ -138,7 +161,8 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
             </div>
           ) : (
             <>
-              <div className={styles.prompt}>
+              <div className={styles.prompt} data-coach={rejected.length > 0}>
+                <span aria-hidden="true" className={styles.promptShine}>✦</span>
                 <h2 tabIndex={-1} ref={lead}>{question.left} {question.op} {question.right} = ?</h2>
                 {progress.level === 1 && question.op === "+" && (
                   <div className={styles.dots} aria-hidden="true">
@@ -149,10 +173,15 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
                 )}
               </div>
               {quick && <div className={styles.clock} aria-label="Time remaining">{seconds}s</div>}
-              <div className={styles.answers} role="group" aria-label="Answer bubbles">
-                {question.choices.map((choice, index) => (
-                  <button type="button" key={`${question.id}:${choice}`} data-color={index} data-popped={popped === choice} className={styles.bubble} disabled={busy} onClick={() => void answer(choice)} aria-label={String(choice)}>{choice}</button>
-                ))}
+              <div className={styles.answers} role="group" aria-label="Answer bubbles" data-coach={rejected.length > 0}>
+                {question.choices.map((choice, index) => {
+                  const dimmed = rejected.includes(choice);
+                  return <button type="button" key={`${question.id}:${choice}`} data-color={index} data-popped={popped === choice} data-missed={dimmed} className={styles.bubble} disabled={busy || dimmed} onClick={() => void answer(choice)} aria-label={String(choice)}>
+                    <span className={styles.bubbleFace}><span>{choice}</span></span>
+                    {dimmed && <span aria-hidden="true" className={styles.missTag}>×</span>}
+                    {popped === choice && <SparkleBurst />}
+                  </button>;
+                })}
               </div>
               <p className={styles.feedback} role="status">{feedback || (quick ? "Pop it before time runs out!" : "No timer. Take your time.")}</p>
             </>
@@ -161,4 +190,22 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
       )}
     </main>
   );
+}
+
+function SparkleBurst() {
+  return <span aria-hidden="true" className={styles.burst}>
+    {SPARKS.map((spark) => <i key={spark} />)}
+  </span>;
+}
+
+function MusicIcon() {
+  return <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M9 18V5l11-2v13M9 8l11-2" /><ellipse cx="6.5" cy="18.3" rx="2.5" ry="1.8" /><ellipse cx="17.5" cy="16.3" rx="2.5" ry="1.8" />
+  </svg>;
+}
+
+function SpeakerIcon() {
+  return <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 010 6m2-9a8 8 0 010 12" />
+  </svg>;
 }
