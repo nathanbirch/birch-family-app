@@ -150,3 +150,18 @@
 .sequence span { min-width: 1.7em; text-align: center; padding: .23em .15em; border-radius: .4em; background: #ffffff22; color: #fff; }
 .sequence span:last-child { background: #ffe3a5; color: #301b57; }
 .countLabel { font-size: .75rem; text-align: center; color: #f1d9fe; margin-top: .3rem; }
+.quest { display: grid; gap: .35rem; margin: .05rem 0 .68rem; padding: .4rem .52rem; text-align: center; background: #1d143c8f; border-radius: .8rem; border: 1px solid #ffe4ad56; }
+.questLine { display: flex; justify-content: space-between; color: #ffe9b9; font-size: .82rem; }
+.questLine span { font-variant-numeric: tabular-nums; }
+.quest progress { width: 100%; height: .42rem; border: 0; border-radius: 999px; overflow: hidden; background: #ffffff25; color: #ffda79; appearance: none; }
+.quest progress::-webkit-progress-bar { background: #ffffff25; }
+.quest progress::-webkit-progress-value { background: linear-gradient(90deg,#f4a7fc,#ffe081); }
+.quest progress::-moz-progress-bar { background: linear-gradient(90deg,#f4a7fc,#ffe081); }
+.questButton { justify-self: center; min-height: 44px; padding: .25rem .6rem; color: #ffe8b6; font-size: .84rem; font-weight: 850; border-radius: .65rem; }
+.questButton:focus-visible { outline: 2px solid #ffe4ad; }
+.quest small,.quest p { color:#fbe9d3; font-size: .78rem; }
+.game[data-world="reef"] { background: radial-gradient(ellipse at 45% 25%,#178e95,transparent 77%),linear-gradient(155deg,#0b254c,#164466 58%,#14335a); }
+.game[data-world="jungle"] { background: radial-gradient(ellipse at 40% 24%,#3d854c,transparent 75%),linear-gradient(145deg,#122d3b,#23533d 62%,#25445b); }
+.game[data-world="sky"] { background: radial-gradient(ellipse at 21% 65%,#536acd,transparent 69%),linear-gradient(155deg,#233459,#3c4c9a 65%,#493676); }
+.game[data-world="moon"] { background: radial-gradient(ellipse at 78% 75%,#3c51a3,transparent 65%),linear-gradient(155deg,#161635,#281e52 60%,#23316a); }
+.game[data-world="aurora"] { background: radial-gradient(ellipse at 20% 80%,#20867f,transparent 73%),radial-gradient(ellipse at 66% 75%,#8b377f,transparent 72%),#20204b; }

@@ -7,6 +7,7 @@ export const ROUND_SIZE = 10;
 export const ADVANCE_SCORE = 8;
 export const LEVEL_UP_DAYS = 2;
 export const SLOW_ANSWER_MS = 8_000;
+export const QUEST_DURATION_MS = 180_000;
 export const LEVELS = [
   "Add to 5", "Add to 10", "Add to 20", "Subtract within 10", "Subtract within 20",
   "Multiply by 2, 5 & 10", "Multiply by 3 & 4", "Multiply by 6–9",
@@ -45,6 +46,7 @@ export type PopProgress = {
   support?: number;
   fastStreak?: number;
   qualifyingDays?: string[];
+  world?: { lifetime: number; day: string; today: number; recent: { id: string; day: string; number: number }[] };
   stats?: PopStats;
   lastRound: { score: number; levelUp: boolean; points?: number; practiceDays?: number; review?: { correct: number; total: number } } | null;
 };
@@ -346,4 +348,31 @@ export function applyPopAnswer(state: PopProgress, input: PopInput, day: string)
 
 export function mathDate(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Boise", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+
+export type PopQuestInput = { child: ChildId; id: string; activeMs: number; startQuestions: number };
+export type PopQuestResult =
+  | { progress: PopProgress; outcome: "won"; number: number }
+  | { progress: PopProgress; outcome: "unfinished" | "busy" };
+
+/** Quest completion changes the trail, never the player's math level or score. */
+export function awardPopQuest(progress: PopProgress, quest: PopQuestInput, day: string): PopQuestResult {
+  const prior = progress.world;
+  const duplicate = prior?.recent.find((entry) => entry.id === quest.id);
+  if (duplicate) return { progress, outcome: "won", number: duplicate.number };
+  if (quest.activeMs < QUEST_DURATION_MS || popStats(progress).questions <= quest.startQuestions)
+    return { progress, outcome: "unfinished" };
+  const number = (prior?.day === day ? prior.today : 0) + 1;
+  return {
+    outcome: "won", number,
+    progress: {
+      ...progress,
+      revision: progress.revision + 1,
+      world: {
+        lifetime: (prior?.lifetime ?? 0) + 1, day, today: number,
+        recent: [...(prior?.recent ?? []).slice(-59), { id: quest.id, day, number }],
+      },
+    },
+  };
 }

@@ -2,7 +2,7 @@ import "server-only";
 import { MongoServerError } from "mongodb";
 import { CHILD_IDS, type ChildId } from "@/config/family";
 import { COLLECTIONS, getCollection } from "@/lib/db";
-import { ACTIVE_MATH_GAME, applyPopAnswer, initialProgress, mathDate, type PopInput, type PopProgress, type PopResult } from "./model";
+import { ACTIVE_MATH_GAME, applyPopAnswer, awardPopQuest, initialProgress, mathDate, type PopInput, type PopProgress, type PopQuestInput, type PopQuestResult, type PopResult } from "./model";
 
 type MathDocument = { _id: string; child: ChildId; game: typeof ACTIVE_MATH_GAME; progress: PopProgress };
 const id = (child: ChildId) => `${ACTIVE_MATH_GAME}:${child}`;
@@ -34,4 +34,18 @@ export async function storePopAnswer(input: PopInput): Promise<PopResult> {
     }
   }
   return { progress: (await col.findOne({ _id }))?.progress ?? initialProgress(input.child), feedback: "stale" };
+}
+
+export async function storePopQuest(input: PopQuestInput): Promise<PopQuestResult> {
+  const col = await collection();
+  const _id = id(input.child);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const old = await col.findOne({ _id });
+    if (!old) return { progress: initialProgress(input.child), outcome: "unfinished" };
+    const result = awardPopQuest(old.progress, input, mathDate());
+    if (result.progress === old.progress) return result;
+    const updated = await col.replaceOne({ _id, "progress.revision": old.progress.revision }, { ...old, progress: result.progress });
+    if (updated.matchedCount) return result;
+  }
+  return { progress: (await col.findOne({ _id }))?.progress ?? initialProgress(input.child), outcome: "busy" };
 }

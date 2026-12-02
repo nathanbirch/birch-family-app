@@ -2,21 +2,25 @@
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import type { ChildId, FamilyMember } from "@/config/family";
-import { LEVELS, LEVEL_UP_DAYS, ROUND_SIZE, popQuestion, popStats, type PopStats, type PopInput, type PopProgress, type PopResult } from "@/lib/math/model";
+import { LEVELS, LEVEL_UP_DAYS, QUEST_DURATION_MS, ROUND_SIZE, mathDate, popQuestion, popStats, type PopQuestInput, type PopQuestResult, type PopStats, type PopInput, type PopProgress, type PopResult } from "@/lib/math/model";
 import styles from "./pop.module.css";
 import { useArcadeAudio } from "./arcadeAudio";
+import { useQuestTimer, type ActiveQuest } from "./useQuestTimer";
+import { MathWorldTrail, worldForQuests } from "./MathWorldTrail";
 
 type Profile = FamilyMember & { id: ChildId };
 type Props = {
   childrenProfiles: Profile[];
   initialProgress: Record<ChildId, PopProgress>;
   saveAnswer: (input: PopInput) => Promise<PopResult>;
+  finishChallenge?: (input: PopQuestInput) => Promise<PopQuestResult>;
+  initialDay?: string;
 };
 const QUICK_SECONDS = 12;
 const SPARKS = [0, 1, 2, 3, 4, 5, 6, 7];
 const LOBBY_BUBBLES = ["lavender", "mint", "rose", "amber", "teal", "violet", "pink", "sky"];
 
-export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: Props) {
+export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, finishChallenge, initialDay = "" }: Props) {
   const [all, setAll] = useState(initialProgress);
   const [child, setChild] = useState<ChildId | null>(null);
   const [quick, setQuick] = useState(false);
@@ -24,6 +28,10 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
   const [feedback, setFeedback] = useState("");
   const [popped, setPopped] = useState<number | null>(null);
   const [earned, setEarned] = useState(0);
+  const [quest, setQuest] = useState<ActiveQuest | null>(null);
+  const [questWon, setQuestWon] = useState<number | null>(null);
+  const [questError, setQuestError] = useState("");
+  const [today, setToday] = useState(initialDay);
   const [misses, setMisses] = useState<{ questionId: string; choices: number[] }>({ questionId: "", choices: [] });
   const sound = useArcadeAudio(child !== null);
   const [roundOver, setRoundOver] = useState(false);
@@ -41,6 +49,11 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
   const remaining = useRef({ key: "", seconds: QUICK_SECONDS });
   const visibleClock = useRef({ key: "", elapsed: 0, since: null as number | null });
   const stats = progress ? popStats(progress) : null;
+  const remainingQuest = useQuestTimer(quest, roundOver || busy);
+  const world = progress?.world;
+  const todayQuests = world?.day === today ? world.today : 0;
+  const currentWorld = worldForQuests(world?.lifetime ?? 0);
+  const readyToCollect = !!quest && remainingQuest <= 0 && (stats?.questions ?? 0) > quest.startQuestions;
 
   useEffect(() => {
     if (!timerKey || roundOver) return;
@@ -65,6 +78,10 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
     if (!next) sound.leave();
     else if (sound.effects || sound.music) sound.activate();
     setMisses({ questionId: "", choices: [] });
+    setQuest(null);
+    setQuestWon(null);
+    setQuestError("");
+    if (next) setToday(mathDate());
     setChild(next);
     setFeedback("");
     setQuick(false);
@@ -77,8 +94,47 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
     requestAnimationFrame(() => (next ? lead.current : title.current)?.focus());
   }
 
+  function startChallenge() {
+    if (!child || !stats || working.current) return;
+    const now = mathDate();
+    setToday(now);
+    setQuest({ id: crypto.randomUUID(), startQuestions: stats.questions, number: (world?.day === now ? world.today : 0) + 1 });
+    setQuestWon(null);
+    setQuestError("");
+    setRoundOver(false);
+    setQuick(false);
+    setFeedback("");
+    requestAnimationFrame(() => lead.current?.focus());
+  }
+
+  async function collectChallenge() {
+    if (!child || !quest || !finishChallenge || !readyToCollect || working.current) return;
+    working.current = true;
+    setBusy(true);
+    setQuestError("");
+    try {
+      const result = await finishChallenge({ child, id: quest.id, startQuestions: quest.startQuestions, activeMs: QUEST_DURATION_MS });
+      setAll((all) => ({ ...all, [child]: result.progress }));
+      if (result.outcome === "won") {
+        sound.cue("round");
+        setQuest(null);
+        setQuestWon(result.number);
+        setToday(result.progress.world?.day ?? mathDate());
+        setRoundOver(false);
+        requestAnimationFrame(() => lead.current?.focus());
+      } else {
+        setQuestError(result.outcome === "unfinished" ? "Pop one more answer to finish." : "Couldn’t save your star. Try again.");
+      }
+    } catch {
+      setQuestError("Couldn’t save your star. Try again.");
+    } finally {
+      working.current = false;
+      setBusy(false);
+    }
+  }
+
   async function answer(value: number | null) {
-    if (!child || !question || !progress || working.current || roundOver) return;
+    if (!child || !question || !progress || working.current || roundOver || questWon !== null) return;
     if (value !== null && rejected.includes(value)) return;
     if (value !== null && (sound.effects || sound.music)) sound.activate();
     const elapsedMs = value === null ? undefined : answerTime();
@@ -162,15 +218,29 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
           ))}
         </div>
       ) : (
-        <section className={styles.game} aria-label={`${member.name}’s game`}>
+        <section className={styles.game} data-world={finishChallenge ? currentWorld.theme : undefined} aria-label={`${member.name}’s game`}>
           <div className={styles.player}>
             <button type="button" disabled={busy} className={styles.back} onClick={() => choose(null)}>‹ Pick a player</button>
-            <label className={styles.quick}><input type="checkbox" checked={quick} onChange={(event) => setQuick(event.target.checked)} disabled={busy || roundOver} /> Quick Pop</label>
+            <label className={styles.quick}><input type="checkbox" checked={quick} onChange={(event) => setQuick(event.target.checked)} disabled={busy || roundOver || !!quest || questWon !== null} /> Quick Pop</label>
           </div>
           <div className={styles.audio} aria-label="Arcade audio" role="group">
             <button type="button" aria-pressed={sound.music} onClick={() => sound.toggle("music")}><MusicIcon /> Music</button>
             <button type="button" aria-pressed={sound.effects} onClick={() => sound.toggle("effects")}><SpeakerIcon /> Sounds</button>
           </div>
+          {finishChallenge && questWon === null && <div className={styles.quest}>
+            {quest ? <>
+              <div className={styles.questLine}>
+                <strong>✦ Challenge {quest.number}</strong>
+                <span>{remainingQuest > 0 ? formatQuestTime(remainingQuest) : "Ready!"}</span>
+              </div>
+              <small>{Math.max(0, (stats?.questions ?? 0) - quest.startQuestions)} bubbles practiced</small>
+              <progress aria-label="Challenge time practiced" value={QUEST_DURATION_MS - remainingQuest} max={QUEST_DURATION_MS} />
+              {remainingQuest <= 0 && (readyToCollect ?
+                <button type="button" className={styles.questButton} disabled={busy} onClick={() => void collectChallenge()}>Collect your star</button>
+                : <small>Pop one answer to finish!</small>)}
+              {questError && <p role="status">{questError}</p>}
+            </> : <button type="button" className={styles.questButton} disabled={busy} onClick={startChallenge}>✦ Start a 3-minute challenge</button>}
+          </div>}
           <div className={styles.player}>
             <div><strong>{member.name} · Level {progress.level}</strong><br /><small>{LEVELS[progress.level - 1]}</small></div>
             <span className={styles.badge}>{roundOver ? ROUND_SIZE : progress.step + 1} / {ROUND_SIZE}</span>
@@ -179,7 +249,15 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
           <div className={styles.progress} aria-label={`${roundOver ? ROUND_SIZE : progress.step} questions completed in this round`}>
             {Array.from({ length: ROUND_SIZE }, (_, i) => <i key={i} data-filled={roundOver || i < progress.step} />)}
           </div>
-          {roundOver && progress.lastRound ? (
+          {questWon !== null ? (
+            <div className={styles.celebrate}>
+              <div aria-hidden="true" className={styles.star}>✦<SparkleBurst /></div>
+              <h2 ref={lead} tabIndex={-1}>Challenge {questWon} complete!</h2>
+              <p>One more star on your Math World trail.</p>
+              <button className={styles.primary} type="button" onClick={startChallenge}>Next challenge</button>
+              <button className={styles.ease} type="button" onClick={() => { setQuestWon(null); requestAnimationFrame(() => lead.current?.focus()); }}>Back to free play</button>
+            </div>
+          ) : roundOver && progress.lastRound ? (
             <div className={styles.celebrate}>
               <div aria-hidden="true" className={styles.star}>✦<SparkleBurst /></div>
               <h2>{progress.lastRound.levelUp ? "Level up!" : "Round complete!"}</h2>
@@ -224,6 +302,7 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
             </>
           )}
           {stats && <PersonalStats stats={stats} mastered={Object.values(progress.recall).filter((fact) => fact.days >= 3).length} />}
+          {finishChallenge && <MathWorldTrail lifetime={world?.lifetime ?? 0} today={todayQuests} />}
         </section>
       )}
     </main>
@@ -262,4 +341,9 @@ function PersonalStats({ stats, mastered }: { stats: PopStats; mastered: number 
     <summary><span><span aria-hidden="true">✦</span> My stats</span><strong>{stats.points.toLocaleString()} pts</strong></summary>
     <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   </details>;
+}
+
+function formatQuestTime(ms: number) {
+  const seconds = Math.ceil(ms / 1_000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
