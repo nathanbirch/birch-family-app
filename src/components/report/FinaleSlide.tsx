@@ -37,10 +37,12 @@ import { COUNT_UP_MS } from "./timing";
 export function FinaleSlide({
   report,
   runKey,
+  payout,
 }: {
   report: WeekReport;
   /** Changes every time this slide arrives on stage; `null` while it is off. */
   runKey: number | null;
+  payout?: React.ReactNode;
 }) {
   // Roster order (oldest first), which `ceremonyOrder()` deliberately reverses.
   const portrait = [...report.children].reverse();
@@ -119,6 +121,7 @@ export function FinaleSlide({
           </span>
         </div>
 
+        {payout === undefined ? <>
         <p
           className="reveal-rise rounded-full px-5 py-1.5 text-2xl font-extrabold tabular-nums sm:text-3xl"
           style={
@@ -138,7 +141,9 @@ export function FinaleSlide({
         >
           {STAR_RATE_LABEL} · {report.earned} of {report.possible} stars earned
         </p>
+        </> : null}
       </div>
+      {payout}
     </div>
   );
 }

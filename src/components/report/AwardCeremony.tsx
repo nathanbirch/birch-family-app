@@ -26,6 +26,7 @@ import type { WeekReport } from "@/lib/stars/report";
 
 import { SoundToggle } from "../stars/SoundToggle";
 
+import { CeremonyCoinPayout } from "./CeremonyCoinPayout";
 import { ChildSlide } from "./ChildSlide";
 import { FinaleSlide } from "./FinaleSlide";
 import { HoldToggle } from "./HoldToggle";
@@ -87,6 +88,7 @@ export function AwardCeremony({
   title,
   conversions,
   allowDecision,
+  automaticPayout = false,
 }: {
   report: WeekReport;
   /** e.g. "Aug 3 – Aug 7", already formatted by the page. */
@@ -111,6 +113,8 @@ export function AwardCeremony({
    * never offers the choice regardless.
    */
   allowDecision?: boolean;
+  /** Route enables automatic coin settlement at the completed finale. */
+  automaticPayout?: boolean;
 }) {
   const slides = useMemo<Slide[]>(
     () => [
@@ -134,7 +138,7 @@ export function AwardCeremony({
    * slide is told to play its choreography again. Held separately they could
    * be updated out of step, and a slide would arrive already finished.
    */
-  const [{ index, run }, setStage] = useState({ index: 0, run: 0 });
+  const [{ index, run, visited }, setStage] = useState({ index: 0, run: 0, visited: 0 });
   const [started, setStarted] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [offset, setOffset] = useState(0);
@@ -184,10 +188,10 @@ export function AwardCeremony({
    */
   const go = useCallback(
     (next: number) => {
-      setStage((stage) => ({
-        index: Math.max(0, Math.min(last, next)),
-        run: stage.run + 1,
-      }));
+      setStage((stage) => {
+        const nextIndex = Math.max(0, Math.min(last, next));
+        return { index: nextIndex, run: stage.run + 1, visited: stage.visited | (1 << nextIndex) };
+      });
       // Any deliberate move is the ceremony beginning, whether or not anybody
       // pressed Start — from here on the slides turn by themselves.
       setStarted(true);
@@ -283,10 +287,10 @@ export function AwardCeremony({
 
     const timer = setTimeout(() => {
       remaining.current = null;
-      setStage((stage) => ({
-        index: Math.min(last, stage.index + 1),
-        run: stage.run + 1,
-      }));
+      setStage((stage) => {
+        const nextIndex = Math.min(last, stage.index + 1);
+        return { index: nextIndex, run: stage.run + 1, visited: stage.visited | (1 << nextIndex) };
+      });
     }, wait);
 
     return () => {
@@ -515,10 +519,20 @@ export function AwardCeremony({
                       conversions?.[report.children[slide.childIndex].childId] ??
                       null
                     }
-                    canDecide={Boolean(allowDecision)}
+                    canDecide={!automaticPayout && Boolean(allowDecision)}
+                    automaticPayout={automaticPayout}
                   />
                 ) : (
-                  <FinaleSlide report={report} runKey={isCurrent ? run : null} />
+                  <FinaleSlide
+                    report={report}
+                    runKey={isCurrent ? run : null}
+                    payout={automaticPayout ? (
+                      <CeremonyCoinPayout
+                        ceremonyKey={report.slug}
+                        ready={isCurrent && report.children.every((_, i) => (visited & (1 << (i + 1))) !== 0)}
+                      />
+                    ) : undefined}
+                  />
                 )}
               </div>
             );

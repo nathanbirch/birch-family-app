@@ -18,10 +18,12 @@ import { getCollection } from "@/lib/db";
  * opened it or *when* matters to that question, so nothing else is stored.
  */
 
-type CeremonyViewDocument = {
+export type CeremonyViewDocument = {
   _id: ObjectId;
   key: string;
   firstViewedAt: Date;
+  autoCoinAward?: true;
+  completedAt?: Date;
 };
 
 async function ceremonyViews(): Promise<Collection<CeremonyViewDocument>> {
@@ -47,10 +49,24 @@ export async function recordFirstView(key: string): Promise<boolean> {
   const collection = await ceremonyViews();
   const before = await collection.findOneAndUpdate(
     { key },
-    { $setOnInsert: { _id: new ObjectId(), key, firstViewedAt: new Date() } },
+    { $setOnInsert: { _id: new ObjectId(), key, firstViewedAt: new Date(), autoCoinAward: true } },
     { upsert: true, returnDocument: "before" },
   );
   return before === null;
+}
+
+/** Award history, including legacy rows which only recorded opening, not cash or completion. */
+export async function findCeremonyViews(keys: readonly string[]): Promise<CeremonyViewDocument[]> {
+  if (!keys.length) return [];
+  return (await ceremonyViews()).find({ key: { $in: [...keys] } }).toArray();
+}
+
+/** Set only after the finale action has checked the full award outcome. */
+export async function recordCompletion(key: string): Promise<void> {
+  await (await ceremonyViews()).updateOne(
+    { key, autoCoinAward: true, completedAt: { $exists: false } },
+    { $set: { completedAt: new Date() } },
+  );
 }
 
 /** Indexes this collection needs. Idempotent; the seed script calls it. */

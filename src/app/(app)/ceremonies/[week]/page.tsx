@@ -21,7 +21,6 @@ import {
   ceremonyDateFor,
   ceremonyDateLabel,
   isCompletedWeek,
-  latestCompletedWeekStart,
 } from "@/lib/stars/report";
 import { getChorePools } from "@/lib/stars/rotation-store";
 import { parseWeekStart } from "@/lib/stars/week";
@@ -128,18 +127,6 @@ export default async function ReportWeekPage({ params }: PageProps) {
     ),
   ) as Record<string, number>;
 
-  /*
-   * The cash-or-coins choice is only ever open on the ceremony that is
-   * currently the newest one on `/ceremonies`, and only on the render that
-   * just opened it for the very first time. Both have to hold: a week that
-   * has aged off the top of the page is a *previous* ceremony (see the same
-   * check in `convertWeekToCoins`), and a week that is current but has
-   * already been opened once is a rewatch, which shows whatever was decided
-   * rather than asking again.
-   */
-  const allowDecision =
-    gate.isFirstView && week === latestCompletedWeekStart(familyNow().civilNoon);
-
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-4 pt-6 sm:px-6 sm:pt-10">
       <BackLink />
@@ -149,7 +136,7 @@ export default async function ReportWeekPage({ params }: PageProps) {
           report={report}
           dateLabel={dateLabel}
           conversions={conversions}
-          allowDecision={allowDecision}
+          automaticPayout
         />
       </div>
     </main>
@@ -226,6 +213,7 @@ async function renderSpan(span: SpanCeremony) {
           report={report}
           dateLabel={dateLabel}
           title={span.title}
+          automaticPayout
         />
       </div>
     </main>

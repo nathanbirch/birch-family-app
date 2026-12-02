@@ -71,12 +71,20 @@ async function choreRotations(): Promise<Collection<ChorePoolDocument>> {
  * `cache()` memoises per render pass, so the page, the header and anything
  * else that asks during one render share a single query.
  */
-export const getChorePools = cache(async (): Promise<readonly ChorePool[]> => {
+export const getChorePools = cache(() => readChorePools(false));
+
+/** Same rotation as the ceremony display; unavailable storage must not be mistaken for default config. */
+export function getCeremonyChorePools(): Promise<readonly ChorePool[]> {
+  return readChorePools(true);
+}
+
+async function readChorePools(requireConnection: boolean): Promise<readonly ChorePool[]> {
   let stored: ChorePoolDocument[];
   try {
     const collection = await choreRotations();
     stored = await collection.find({}).toArray();
   } catch (error) {
+    if (requireConnection) throw error;
     return fallback("the database could not be reached", error);
   }
 
@@ -100,10 +108,16 @@ export const getChorePools = cache(async (): Promise<readonly ChorePool[]> => {
   const pools = CHORE_POOLS.map((pool) => byId.get(pool.id) ?? pool);
 
   const problem = findChorePoolProblem(pools);
-  if (problem) return fallback(`the stored rotation is unusable — ${problem}`);
+  if (problem) {
+    // Both report and payout use this same deliberate default for invalid
+    // persisted configuration. Unlike a failed read, we know what was stored.
+    if (!requireConnection) return fallback(`the stored rotation is unusable — ${problem}`);
+    console.warn("[ceremonies] Using the same configured fallback chore rotation as the ceremony display.");
+    return CHORE_POOLS;
+  }
 
   return pools;
-});
+}
 
 function fallback(reason: string, error?: unknown): readonly ChorePool[] {
   // Also recorded — see `lib/data-health.ts`. The compiled pools are usually

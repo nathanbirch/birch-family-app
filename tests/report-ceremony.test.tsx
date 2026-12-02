@@ -51,6 +51,8 @@ vi.mock("@/lib/stars/playlist", () => music);
  */
 const convertWeekToCoins = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/coins/actions", () => ({ convertWeekToCoins }));
+const finishCeremony = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/ceremonies/actions", () => ({ finishCeremony }));
 
 const MONDAY = parseLocalDate("2026-08-03")!;
 /* A Monday-to-Friday week: it predates `SATURDAY_FROM_WEEK`. */
@@ -706,5 +708,32 @@ describe("a ceremony that spans several weeks", () => {
     expect(stage().getAttribute("aria-label")).toBe(
       `Slide 1 of ${spanReport().children.length + 2}`,
     );
+  });
+});
+
+
+describe("automatic coin payout", () => {
+  it("only settles after every child's slide has reached the finale", async () => {
+    finishCeremony.mockResolvedValue({
+      ok: true, credited: { james: 5 }, existing: {}, legacyWeeks: [],
+    });
+    render(<AwardCeremony report={report()} dateLabel="Aug 3 – Aug 7" automaticPayout />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+    expect(finishCeremony).not.toHaveBeenCalled();
+    const select = (text: RegExp) => fireEvent.click(screen.getByRole("button", { name: text }));
+    select(/family total/i);
+    expect(screen.getByText(/visit every child/i)).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+    expect(finishCeremony).not.toHaveBeenCalled();
+    for (const child of report().children) select(new RegExp(child.name, "i"));
+    expect(screen.queryByRole("button", { name: /take cash/i })).toBeNull();
+    select(/family total/i);
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+    expect(finishCeremony).toHaveBeenCalledExactlyOnceWith({ key: "2026-08-03" });
+    expect(screen.getByText(/added to the shop/i)).toBeTruthy();
+    select(new RegExp(report().children[0].name, "i"));
+    select(/family total/i);
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+    expect(finishCeremony).toHaveBeenCalledTimes(1);
   });
 });

@@ -246,6 +246,18 @@ export async function listRecentTransactions(
   }
 }
 
+/** Do not issue a multi-week payout unless the existing ledger enforces deduplication. */
+export async function assertConversionIndex(): Promise<void> {
+  const collection = await coinTransactions();
+  const indexes = await collection.indexes();
+  if (!indexes.some((index) =>
+    index.unique === true && index.key.childId === 1 && index.key.weekStart === 1 &&
+    Object.keys(index.key).length === 2 &&
+    Object.keys(index.partialFilterExpression ?? {}).length === 1 &&
+    index.partialFilterExpression?.type === "ceremony_conversion"
+  )) throw new Error("Missing required unique ceremony conversion index");
+}
+
 /** Indexes this collection needs. Idempotent; the seed script calls it. */
 export async function ensureCoinIndexes(): Promise<void> {
   const collection = await coinTransactions();

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 import { getPerson } from "@/config/family";
-import { formatMoney } from "@/config/rewards";
+import { coinsForStars, formatMoney } from "@/config/rewards";
 import type { ChartId } from "@/config/stars";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { convertWeekToCoins } from "@/lib/coins/actions";
@@ -91,6 +91,7 @@ export function ChildSlide({
   weekStart,
   initialConversion,
   canDecide,
+  automaticPayout = false,
 }: {
   report: ChildReport;
   /**
@@ -119,6 +120,7 @@ export function ChildSlide({
    * whatever was already decided (or nothing) rather than asking again.
    */
   canDecide: boolean;
+  automaticPayout?: boolean;
 }) {
   const person = getPerson(report.childId);
   const totalDelay = totalDelayMs(report.charts.length);
@@ -355,7 +357,11 @@ export function ChildSlide({
             } as React.CSSProperties
           }
         >
-          {formatMoney(displayCents)}
+          {automaticPayout ? (
+            <span className="inline-flex items-center gap-1">
+              <CoinAmount amount={converted ?? coinsForStars(report.earned)} />
+            </span>
+          ) : formatMoney(displayCents)}
           <span
             aria-hidden="true"
             className="coin-shine pointer-events-none absolute inset-y-0 left-0 w-8"
@@ -427,7 +433,7 @@ export function ChildSlide({
           </div>
         ) : null}
 
-        {weekStart && converted !== null ? (
+        {!automaticPayout && weekStart && converted !== null ? (
           <p
             className="reveal-punch rounded-full px-4 py-1.5 text-sm font-extrabold"
             style={
