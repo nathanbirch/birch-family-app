@@ -1,5 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { MATH_WORLD_ZONES, MathWorldTrail, worldForQuests } from "@/components/math/MathWorldTrail";
 
 describe("Math World trail", () => {
@@ -59,13 +59,29 @@ describe("winding Math World map", () => {
     expect(trail.getByText("Jelly Jungle").closest("li")).toBe(container.querySelector('[aria-current="step"]'));
     expect(trail.getByText("Cloud Castle").closest("li")?.getAttribute("data-status")).toBe("locked");
     const avatar = container.querySelector("[data-world-avatar]")!;
-    expect(avatar.getAttribute("transform")).toBe("translate(78 261)");
+    expect(avatar.getAttribute("transform")).toBe("translate(78 166)");
     expect(avatar.querySelector("image")?.getAttribute("href")).toBe("/avatars/example.png");
     expect(avatar.textContent).toBe("P");
     rerender(<MathWorldTrail lifetime={14} today={2} expanded member={{ name: "Test", imageSrc: "https://example.com/no-fetch.png" }} />);
     const updated = container.querySelector("[data-world-avatar]")!;
-    expect(updated.getAttribute("transform")).toBe("translate(77 132)");
+    expect(updated.getAttribute("transform")).toBe("translate(77 295)");
     expect(updated.querySelector("image")).toBeNull();
     expect(updated.textContent).toBe("T");
   });
+});
+
+it("places each successive stop lower and activates only the avatar's current stop", () => {
+  const start = vi.fn();
+  const { container, rerender } = render(<MathWorldTrail lifetime={5} today={1} expanded onStartChallenge={start} />);
+  const trail = within(screen.getByRole("list", { name: "Math World trail" }));
+  const stops = trail.getAllByRole("listitem");
+  const y = stops.map((stop) => Number.parseFloat(stop.style.getPropertyValue("--stop-y")));
+  expect(y.every((position, index) => index === 0 || position > y[index - 1]!)).toBe(true);
+  expect(container.querySelector('[data-trail="full"]')?.getAttribute("d")).toMatch(/^M 34 32.*282 362$/);
+  expect(trail.getAllByRole("button")).toHaveLength(1);
+  fireEvent.click(trail.getByRole("button", { name: "Start a 3-minute challenge at Jelly Jungle" }));
+  expect(start).toHaveBeenCalledTimes(1);
+  rerender(<MathWorldTrail lifetime={20} today={1} expanded onStartChallenge={start} />);
+  fireEvent.click(trail.getByRole("button", { name: "Start a 3-minute challenge at Aurora Peak" }));
+  expect(start).toHaveBeenCalledTimes(2);
 });

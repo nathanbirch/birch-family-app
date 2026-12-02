@@ -102,6 +102,26 @@
 .startDot { fill: #e0ffa5; stroke: #193747; stroke-width: 1.8; }
 .zones { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
 .zone { position: absolute; width: 0; height: 0; left: var(--stop-x); top: var(--stop-y); }
+.zoneButton {
+  position: absolute;
+  z-index: 1;
+  top: -2.2rem;
+  left: -1.5rem;
+  width: 3rem;
+  height: 3.7rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.zoneAnchor { position: absolute; left: 50%; top: 2.2rem; width: 0; height: 0; }
+.zoneButton:hover .zoneCopy, .zoneButton:focus-visible .zoneCopy { background: #392b58; }
+.zoneButton:focus-visible .zonePicture { outline: 2px solid #fff4cc; outline-offset: 4px; }
 .zonePicture {
   position: absolute;
   left: 0;

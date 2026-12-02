@@ -105,6 +105,10 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
     else requestAnimationFrame(() => lead.current?.focus());
   }
 
+  function startWorldChallenge() {
+    goToGame(true);
+  }
+
   function goToWorld() {
     sound.leave();
     setView("world");
@@ -292,9 +296,9 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer, fi
           <button type="button" className={styles.back} onClick={backToMenu}>‹ Game menu</button>
           <h2 className={styles.worldHeading} ref={lead} tabIndex={-1}>Math World</h2>
           <p className={styles.worldIntro}>Earn trail stars with short practice challenges. Explore without starting a game.</p>
-          <MathWorldTrail lifetime={world?.lifetime ?? 0} today={todayQuests} member={member} expanded />
+          <MathWorldTrail lifetime={world?.lifetime ?? 0} today={todayQuests} member={member} expanded onStartChallenge={startWorldChallenge} />
           <div className={styles.worldActions}>
-            <button type="button" className={styles.primary} onClick={() => goToGame(true)}>Start a 3-minute challenge</button>
+            <button type="button" className={styles.primary} onClick={startWorldChallenge}>Start a 3-minute challenge</button>
             <button type="button" className={styles.ease} onClick={() => goToGame()}>Play without a timer</button>
           </div>
         </section>

@@ -14,18 +14,18 @@ export const MATH_WORLD_ZONES = [
 
 const MAP_WIDTH = 360;
 const MAP_HEIGHT = 427;
-const TRAIL_ORIGIN = "M 34 412";
+const TRAIL_ORIGIN = { x: 34, y: 32 };
 const TRAIL_STOPS = [
-  { x: 60, y: 372, side: "right", route: "C 35 395 42 379 60 372" },
-  { x: 280, y: 322, side: "left", route: "C 118 337 253 371 280 322" },
-  { x: 78, y: 261, side: "right", route: "C 299 279 140 297 78 261" },
-  { x: 271, y: 194, side: "left", route: "C 32 225 238 237 271 194" },
-  { x: 77, y: 132, side: "right", route: "C 302 150 115 168 77 132" },
-  { x: 282, y: 65, side: "left", route: "C 43 98 244 108 282 65" },
+  { x: 60, y: 55, side: "right", route: "C 35 35 42 48 60 55" },
+  { x: 280, y: 105, side: "left", route: "C 118 90 253 56 280 105" },
+  { x: 78, y: 166, side: "right", route: "C 299 148 140 130 78 166" },
+  { x: 271, y: 233, side: "left", route: "C 32 202 238 190 271 233" },
+  { x: 77, y: 295, side: "right", route: "C 302 277 115 259 77 295" },
+  { x: 282, y: 362, side: "left", route: "C 43 329 244 319 282 362" },
 ] as const;
 
 function pathThrough(index: number) {
-  return [TRAIL_ORIGIN, ...TRAIL_STOPS.slice(0, index + 1).map((stop) => stop.route)].join(" ");
+  return [`M ${TRAIL_ORIGIN.x} ${TRAIL_ORIGIN.y}`, ...TRAIL_STOPS.slice(0, index + 1).map((stop) => stop.route)].join(" ");
 }
 
 const FULL_ROUTE = pathThrough(TRAIL_STOPS.length - 1);
@@ -118,7 +118,9 @@ function CheckIcon() {
   );
 }
 
-function TrailMap({ currentIndex, open, member }: { currentIndex: number; open: boolean; member?: TrailMember }) {
+type TrailAction = { onStartChallenge?: () => void };
+
+function TrailMap({ currentIndex, open, member, onStartChallenge }: { currentIndex: number; open: boolean; member?: TrailMember } & TrailAction) {
   const pathRef = useRef<SVGPathElement>(null);
   const avatarRef = useRef<SVGGElement>(null);
   const gradientId = useId();
@@ -179,7 +181,7 @@ function TrailMap({ currentIndex, open, member }: { currentIndex: number; open: 
     <div className={styles.map} data-map="math-world">
       <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className={styles.mapDrawing} aria-hidden="true">
         <defs>
-          <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="150" x2="210" y1="418" y2="52">
+          <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="150" x2="210" y1="32" y2="362">
             <stop offset="0" stopColor="#b7ffa2" />
             <stop offset=".53" stopColor="#8ef6ef" />
             <stop offset="1" stopColor="#e6bdff" />
@@ -199,15 +201,16 @@ function TrailMap({ currentIndex, open, member }: { currentIndex: number; open: 
         <path d={FULL_ROUTE} className={styles.routeLocked} data-trail="full" />
         <path d={reached} className={styles.routeLit} stroke={`url(#${gradientId})`} data-trail="lit" ref={pathRef} />
         <path d={reached} className={styles.routeDots} />
-        <circle cx="34" cy="412" r="4" className={styles.startDot} />
+        <circle cx={TRAIL_ORIGIN.x} cy={TRAIL_ORIGIN.y} r="4" className={styles.startDot} />
       </svg>
       <ol className={styles.zones} aria-label="Math World trail">
         {MATH_WORLD_ZONES.map((zone, index) => {
           const isCurrent = index === currentIndex;
           const locked = index > currentIndex;
           const stop = TRAIL_STOPS[index]!;
-          return (
-            <li key={zone.theme} className={styles.zone} data-zone={zone.theme} data-side={stop.side} data-status={isCurrent ? "current" : locked ? "locked" : "unlocked"} aria-current={isCurrent ? "step" : undefined} style={{ "--stop-x": `${100 * stop.x / MAP_WIDTH}%`, "--stop-y": `${100 * stop.y / MAP_HEIGHT}%` } as CSSProperties}>
+          const playable = isCurrent && !!onStartChallenge;
+          const label = (
+            <>
               <span className={styles.zonePicture}>
                 <WorldIcon theme={zone.theme} />
                 {!locked && !isCurrent && <span className={styles.checkBadge}><CheckIcon /></span>}
@@ -216,9 +219,18 @@ function TrailMap({ currentIndex, open, member }: { currentIndex: number; open: 
                 <span className={styles.zoneName}>{zone.name}</span>
                 <span className={styles.zoneStatus}>
                   {locked && <LockIcon />}
-                  {isCurrent ? "You are here" : locked ? `${zone.unlockAt} quests` : "Cleared"}
+                  {playable ? <><span aria-hidden="true">▶</span> Play challenge</> : isCurrent ? "You are here" : locked ? `${zone.unlockAt} quests` : "Cleared"}
                 </span>
               </span>
+            </>
+          );
+          return (
+            <li key={zone.theme} className={styles.zone} data-zone={zone.theme} data-side={stop.side} data-status={isCurrent ? "current" : locked ? "locked" : "unlocked"} aria-current={isCurrent ? "step" : undefined} style={{ "--stop-x": `${100 * stop.x / MAP_WIDTH}%`, "--stop-y": `${100 * stop.y / MAP_HEIGHT}%` } as CSSProperties}>
+              {playable ? (
+                <button type="button" className={styles.zoneButton} onClick={onStartChallenge} aria-label={`Start a 3-minute challenge at ${zone.name}`}>
+                  <span className={styles.zoneAnchor}>{label}</span>
+                </button>
+              ) : label}
             </li>
           );
         })}
@@ -238,7 +250,7 @@ function TrailMap({ currentIndex, open, member }: { currentIndex: number; open: 
   );
 }
 
-export function MathWorldTrail({ lifetime, today, expanded, member }: { lifetime: number; today: number; expanded?: boolean; member?: TrailMember }) {
+export function MathWorldTrail({ lifetime, today, expanded, member, onStartChallenge }: { lifetime: number; today: number; expanded?: boolean; member?: TrailMember } & TrailAction) {
   const total = countQuests(lifetime);
   const todayCount = countQuests(today);
   const world = worldForQuests(total);
@@ -270,7 +282,7 @@ export function MathWorldTrail({ lifetime, today, expanded, member }: { lifetime
           <div className={styles.tally}><span>{total} {total === 1 ? "quest" : "quests"} completed</span><span>{todayCount} today</span></div>
           <progress className={styles.progress} aria-label={nextWorld ? `Progress toward ${nextWorld.name}` : "All worlds unlocked"} value={progressValue} max={progressMax} />
         </div>
-        <TrailMap currentIndex={currentIndex} open={open} member={member} />
+        <TrailMap currentIndex={currentIndex} open={open} member={member} onStartChallenge={onStartChallenge} />
       </div>
     </details>
   );
