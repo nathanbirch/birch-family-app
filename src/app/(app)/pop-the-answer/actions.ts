@@ -8,7 +8,8 @@ const answerInput = z.object({
   child: z.enum(CHILD_IDS),
   revision: z.number().int().nonnegative().max(100_000_000),
   questionId: z.string().min(1).max(100),
-  answer: z.number().int().min(0).max(200).nullable(),
+  answer: z.number().int().min(0).max(500).nullable(),
+  elapsedMs: z.number().int().nonnegative().max(300_000).optional(),
 }).strict();
 
 export async function submitPopAnswer(raw: unknown) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { MusicTransport } from "./arcadeMusic";
 
 type Track = "music" | "effects";
 type Cue = "pop" | "retry" | "round";
@@ -35,15 +36,6 @@ const onByDefault = () => true;
 const readMusic = () => enabled("music");
 const readEffects = () => enabled("effects");
 
-// An original soft marimba-style loop. Numbers are MIDI notes; zero is a rest.
-const melody = [
-  72, 0, 76, 79, 81, 79, 76, 0,
-  74, 0, 77, 81, 84, 81, 77, 0,
-  76, 79, 84, 0, 83, 79, 76, 0,
-  74, 0, 77, 79, 72, 0, 0, 0,
-];
-const bass = [48, 53, 57, 55];
-
 function tone(context: AudioContext, output: AudioNode, note: number, offset: number, duration: number, gain: number, type: OscillatorType = "sine") {
   if (context.state !== "running") return;
   const at = context.currentTime + offset;
@@ -66,7 +58,7 @@ export function useArcadeAudio(active: boolean) {
   const music = useSyncExternalStore(subscribe, readMusic, onByDefault);
   const effects = useSyncExternalStore(subscribe, readEffects, onByDefault);
   const engine = useRef<AudioKit | null>(null);
-  const step = useRef(0);
+  const transport = useRef(new MusicTransport());
 
   // Call directly from a tap so Safari/PWA can unlock audio.
   function activate() {
@@ -93,7 +85,10 @@ export function useArcadeAudio(active: boolean) {
     setEnabled(track, value);
     if (value) activate();
     const kit = engine.current;
-    if (kit) kit[track].gain.value = value && !document.hidden ? 1 : 0;
+    if (kit) {
+      kit[track].gain.value = value && !document.hidden ? 1 : 0;
+      if (track === "music" && !value) transport.current.pause(kit.context.currentTime);
+    }
   }
 
   function cue(name: Cue) {
@@ -108,6 +103,7 @@ export function useArcadeAudio(active: boolean) {
   function leave() {
     const kit = engine.current;
     if (kit) {
+      transport.current.pause(kit.context.currentTime);
       kit.music.gain.value = 0;
       kit.effects.gain.value = 0;
     }
@@ -117,7 +113,9 @@ export function useArcadeAudio(active: boolean) {
     const sync = () => {
       const kit = engine.current;
       if (!kit) return;
-      kit.music.gain.value = active && music && !document.hidden ? 1 : 0;
+      const canPlayMusic = active && music && !document.hidden;
+      kit.music.gain.value = canPlayMusic ? 1 : 0;
+      if (!canPlayMusic) transport.current.pause(kit.context.currentTime);
       kit.effects.gain.value = active && effects && !document.hidden ? 1 : 0;
     };
     sync();
@@ -127,19 +125,30 @@ export function useArcadeAudio(active: boolean) {
 
   useEffect(() => {
     if (!active || !music) return;
+    const position = transport.current;
     const tick = () => {
       const kit = engine.current;
-      if (!kit || document.hidden || kit.context.state !== "running") return;
-      const i = step.current++;
-      const note = melody[i % melody.length]!;
+      if (!kit) return;
+      const now = kit.context.currentTime;
+      if (document.hidden || !readMusic() || kit.context.state !== "running") {
+        position.pause(now);
+        return;
+      }
+      const frame = position.next(now);
+      if (!frame || frame.remaining < .035) return;
+      // Taper the last note so the next song starts cleanly at the minute.
       try {
-        if (note) tone(kit.context, kit.music, note, 0, .22, .047);
-        if (i % 4 === 0) tone(kit.context, kit.music, bass[Math.floor(i / 8) % bass.length]!, 0, .35, .053, "triangle");
+        if (frame.lead) tone(kit.context, kit.music, frame.lead, 0, Math.min(frame.duration, frame.remaining - .015), frame.wave === "sine" ? .047 : .037, frame.wave);
+        if (frame.bass) tone(kit.context, kit.music, frame.bass, 0, Math.min(.35, frame.remaining - .015), .045, "triangle");
       } catch { /* audio is optional */ }
     };
     tick();
-    const timer = window.setInterval(tick, 244);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(tick, 36);
+    return () => {
+      window.clearInterval(timer);
+      const kit = engine.current;
+      if (kit) position.pause(kit.context.currentTime);
+    };
   }, [active, music]);
 
   useEffect(() => () => {

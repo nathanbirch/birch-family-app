@@ -126,3 +126,27 @@
   .bubble[data-popped=true] .bubbleFace { opacity: .65; box-shadow: 0 0 0 3px #fff7be; }
   .answers[data-coach=true] .bubble:not([data-missed=true]) .bubbleFace { box-shadow: 0 0 0 2px #fff5; }
 }
+
+.reviewBadge { display: inline-flex; align-items: center; gap: .25rem; min-height: 24px; border-radius: 999px; background: #8bf5e32b; padding: .15rem .52rem; color: #b6fff3; font-size: .67rem; font-weight: 800; margin-bottom: .28rem; }
+.reviewBadge span { font-size: .92rem; }
+.pointBurst { position: absolute; inset: auto auto 57%; z-index: 2; pointer-events: none; white-space: nowrap; border-radius: 999px; background: #382068; color: #ffe4a0; border: 1px solid #ffe4a0; padding: .12rem .35rem; font-size: 1.12rem; font-weight: 900; animation: point-rise .45s cubic-bezier(.2,.6,.2,1) both; }
+.roundScore { display: block; font-size: 1.45rem; color: #ffe2a1; margin: .5rem 0; }
+.stats { margin: .62rem auto 0; max-width: 36rem; border-radius: 1rem; border: 1px solid #ffffff44; background: #1f164d8f; }
+.stats summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; justify-content: space-between; align-items: center; padding: .5rem .78rem; font-weight: 800; font-size: .85rem; }
+.stats summary::-webkit-details-marker { display: none; }
+.stats summary span span { color: #ffe29d; }
+.stats summary strong { color: #ffe2ab; }
+.stats summary:focus-visible { outline: 2px solid #fff; outline-offset: -2px; border-radius: inherit; }
+.stats dl { margin: .1rem .5rem .5rem; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .3rem; }
+.stats dl div { min-width: 0; display: flex; flex-direction: column-reverse; text-align: center; padding: .35rem .18rem; border-radius: .5rem; background: #ffffff13; }
+.stats dd { margin: 0; font-weight: 950; color: #fff3d4; }
+.stats dt { font-size: .68rem; color: #ead0f5; }
+@keyframes point-rise { from { transform: translateY(5px) scale(.9); } to { transform: translateY(-15px) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .pointBurst { animation: none; } }
+.supportNote { margin: .05rem 0 .32rem; color: #bcfff1; font-size: .76rem; font-weight: 750; }
+.ease { display: block; margin: 0 auto; min-height: 44px; padding: .15rem .48rem; font-size: .79rem; font-weight: 750; color: #f0ddff; text-decoration: underline; text-underline-offset: .18em; }
+.ease:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: .4rem; }
+.prompt h2.sequence { display: flex; gap: clamp(.12rem,1.6vw,.52rem); justify-content: center; font-size: clamp(1.18rem,5.8vw,2.25rem); }
+.sequence span { min-width: 1.7em; text-align: center; padding: .23em .15em; border-radius: .4em; background: #ffffff22; color: #fff; }
+.sequence span:last-child { background: #ffe3a5; color: #301b57; }
+.countLabel { font-size: .75rem; text-align: center; color: #f1d9fe; margin-top: .3rem; }

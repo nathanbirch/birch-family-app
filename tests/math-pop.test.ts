@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { CHILD_IDS, type ChildId } from "@/config/family";
-import { LEVELS, applyPopAnswer, initialProgress, planPopRound, popQuestion, type PopProgress } from "@/lib/math/model";
+import { LEVELS, applyPopAnswer, initialProgress, planPopRound, popPoints, popQuestion, popStats, type PopProgress } from "@/lib/math/model";
 
 const day = "2026-12-02";
-const answer = (child: ChildId, state: PopProgress, value: number | null, at = day) =>
-  applyPopAnswer(state, { child, revision: state.revision, questionId: popQuestion(child, state).id, answer: value }, at);
+const answer = (child: ChildId, state: PopProgress, value: number | null, at = day, elapsedMs?: number) =>
+  applyPopAnswer(state, { child, revision: state.revision, questionId: popQuestion(child, state).id, answer: value, elapsedMs }, at);
+const perfectRound = (child: ChildId, initial: PopProgress, at: string, ms?: number) => {
+  let state = initial;
+  for (let i = 0; i < 10; i++) state = answer(child, state, popQuestion(child, state).answer, at, ms).progress;
+  return state;
+};
 
 describe("Pop the Answer practice engine", () => {
   it("starts each child at the grade-appropriate level and generates safe, unique rounds", () => {
@@ -39,19 +44,74 @@ describe("Pop the Answer practice engine", () => {
     expect(planPopRound("william", corrected, day)).toContain(fact.key);
     expect(initialProgress("james").step).toBe(0);
   });
-  it("advances only with at least eight first-try answers; timed-out answers earn no credit", () => {
-    for (const score of [7,8]) {
-      let progress = initialProgress("clara");
-      for (let i = 0; i < 10; i++) {
-        const question = popQuestion("clara", progress);
-        progress = answer("clara", progress, i < score ? question.answer : null).progress;
-      }
-      expect(progress.round).toBe(1);
-      expect(progress.step).toBe(0);
-      expect(progress.lastRound).toEqual({ score, levelUp: score === 8 });
-      expect(progress.level).toBe(score === 8 ? 7 : 6);
-      expect(new Set(progress.plan).size).toBe(10);
+  it("allows only one qualifying practice day per date; speed is not needed to level up", () => {
+    const child = "clara";
+    const first = perfectRound(child, initialProgress(child), day, 6000);
+    expect(first.lastRound).toMatchObject({ score: 10, levelUp: false, practiceDays: 1 });
+    expect(first.level).toBe(6);
+    const same = perfectRound(child, first, day, 500);
+    expect(same.level).toBe(6);
+    expect(same.qualifyingDays).toEqual([day]);
+    const across = perfectRound(child, same, "2026-12-03", 6000);
+    expect(across.level).toBe(7);
+    expect(across.lastRound).toMatchObject({ score: 10, levelUp: true, practiceDays: 2 });
+    expect(across.qualifyingDays).toEqual([]);
+    expect(new Set(across.plan).size).toBe(10);
+  });
+  it("reacts to a long pause and offers a gentler next fact without imposing a timer", () => {
+    const child = "clara";
+    const start = initialProgress(child);
+    const correct = popQuestion(child, start).answer;
+    const slow = answer(child, start, correct, day, 15_000);
+    const normal = answer(child, start, correct, day, 2_000);
+    expect(slow.progress.support).toBe(3);
+    expect(normal.progress.support).toBe(0);
+    const next = popQuestion(child, slow.progress);
+    expect(next.op).toBe("+");
+    expect(next.answer).toBeLessThanOrEqual(10);
+    const onlySlow = perfectRound(child, start, day, 15_000);
+    expect(onlySlow.lastRound).toMatchObject({ practiceDays: 0, levelUp: false });
+  });
+  it("keeps older review facts in a round and blocks promotion when review is missed", () => {
+    const child = "hannah";
+    const seed = { ...initialProgress(child), qualifyingDays: [day] };
+    const reviewKeys = [1,3].map((step) => popQuestion(child, {...seed, step}).key);
+    let state: PopProgress = { ...seed, plan: Array.from({length:10},(_,step)=>popQuestion(child,{...seed,step}).key), reviewKeys };
+    for (let i = 0; i < 10; i++) {
+      const q = popQuestion(child,state);
+      expect(q.isReview).toBe(i === 1 || i === 3);
+      state = answer(child,state,q.isReview ? null : q.answer,"2026-12-03",3000).progress;
     }
+    expect(state.lastRound).toMatchObject({ score: 8, levelUp: false, review: { correct: 0, total: 2 } });
+    expect(state.plan).toEqual(expect.arrayContaining(reviewKeys));
+    expect(popStats(state)).toMatchObject({firstTry:8,questions:10,reviewCorrect:0,reviewQuestions:2,bestRound:1080});
+  });
+  it("mixes counting with known operations and raises counting steps after consistent fluency", () => {
+    const james = initialProgress("james");
+    const william = initialProgress("william");
+    const counts = (child: ChildId, state: PopProgress) => planPopRound(child,state,day)
+      .map((key) => popQuestion(child,{...state,plan:[key],step:0}))
+      .filter((q) => q.op === "skip");
+    expect(counts("james",james).length).toBeGreaterThan(0);
+    for (const q of counts("james",james)) {
+      expect(q.right).toBe(1);
+      expect(q.answer).toBe(q.sequence![2]+1);
+    }
+    expect(counts("william",{...william,level:3,fastStreak:3}).every((q)=>[2,5,10].includes(q.right))).toBe(true);
+    const older = {...initialProgress("emily"),level:9};
+    const ops = planPopRound("emily",older,day).map((key)=>popQuestion("emily",{...older,plan:[key],step:0}).op);
+    expect(ops).toEqual(expect.arrayContaining(["+","−","×","÷","skip"]));
+  });
+  it("awards optional speed points, but never speed credit for assisted work or a replay", () => {
+    expect([undefined,1000,3000,5000,9000,12000].map((ms)=>popPoints(true,ms))).toEqual([100,150,135,120,110,100]);
+    expect(popPoints(false,500)).toBe(25);
+    const start = initialProgress("james");
+    const q = popQuestion("james",start);
+    const input = {child:"james" as const, revision:start.revision,questionId:q.id,answer:q.answer,elapsedMs:1900};
+    const result=applyPopAnswer(start,input,day);
+    expect(result.points).toBe(150);
+    expect(popStats(result.progress)).toMatchObject({points:150,firstTry:1,bestStreak:1,fastestMs:1900});
+    expect(applyPopAnswer(result.progress,input,day).feedback).toBe("stale");
   });
   it("requires three separate unhinted days; replay or unknown bubble cannot distort progress", () => {
     const start = initialProgress("hannah");

@@ -5,19 +5,32 @@ export type MathGame = (typeof MATH_GAMES)[number];
 export const ACTIVE_MATH_GAME = "pop-the-answer" as const;
 export const ROUND_SIZE = 10;
 export const ADVANCE_SCORE = 8;
+export const LEVEL_UP_DAYS = 2;
+export const SLOW_ANSWER_MS = 8_000;
 export const LEVELS = [
   "Add to 5", "Add to 10", "Add to 20", "Subtract within 10", "Subtract within 20",
   "Multiply by 2, 5 & 10", "Multiply by 3 & 4", "Multiply by 6–9",
-  "Multiply & divide", "Mixed fact challenge",
+  "Multiply & divide", "Mixed fact challenge", "Mixed math to 50",
+  "Add & subtract to 100", "Big multiplication", "Math facts all-star",
 ] as const;
 
 export const START_LEVEL: Record<ChildId, number> = {
   james: 1, william: 2, clara: 6, emily: 9, hannah: 10,
 };
 
-type Operation = "+" | "−" | "×" | "÷";
+type Operation = "+" | "−" | "×" | "÷" | "skip";
 type Fact = { left: number; right: number; op: Operation; answer: number; key: string };
-type FactRecall = { days: number; lastCorrectDay?: string; lastMissedDay?: string; misses?: number };
+type FactRecall = { days: number; lastCorrectDay?: string; lastMissedDay?: string; misses?: number; lastOfferedRound?: number };
+export type PopStats = {
+  points: number; questions: number; firstTry: number; reviewQuestions: number; reviewCorrect: number;
+  streak: number; bestStreak: number; bestRound: number; roundPoints: number;
+  reviewSeenThisRound: number; reviewCorrectThisRound: number; normalCorrectThisRound?: number; fastestMs?: number;
+};
+const EMPTY_STATS: PopStats = {
+  points: 0, questions: 0, firstTry: 0, reviewQuestions: 0, reviewCorrect: 0,
+  streak: 0, bestStreak: 0, bestRound: 0, roundPoints: 0, reviewSeenThisRound: 0, reviewCorrectThisRound: 0,
+};
+export function popStats(progress: PopProgress): PopStats { return progress.stats ?? EMPTY_STATS; }
 export type PopProgress = {
   level: number;
   round: number;
@@ -28,7 +41,12 @@ export type PopProgress = {
   totalCorrect: number;
   recall: Record<string, FactRecall>;
   plan?: string[];
-  lastRound: { score: number; levelUp: boolean } | null;
+  reviewKeys?: string[];
+  support?: number;
+  fastStreak?: number;
+  qualifyingDays?: string[];
+  stats?: PopStats;
+  lastRound: { score: number; levelUp: boolean; points?: number; practiceDays?: number; review?: { correct: number; total: number } } | null;
 };
 
 export function initialProgress(child: ChildId): PopProgress {
@@ -39,7 +57,7 @@ export function initialProgress(child: ChildId): PopProgress {
 }
 
 function makeFact(left: number, right: number, op: Operation): Fact {
-  const answer = op === "+" ? left + right : op === "−" ? left - right : op === "×" ? left * right : left / right;
+  const answer = op === "+" ? left + right : op === "−" ? left - right : op === "×" ? left * right : op === "skip" ? left + 3 * right : left / right;
   const key = [op, left, right].join(":");
   return { left, right, op, answer, key };
 }
@@ -69,9 +87,23 @@ function pool(level: number): Fact[] {
   else if (level === 6) times([2, 5, 10]);
   else if (level === 7) times([3, 4]);
   else if (level === 8) times([6, 7, 8, 9]);
-  else {
+  else if (level <= 10) {
     times(range(2, 12)); times(range(2, 12), true);
     if (level === 10) { add(20); subtract(20); }
+  } else {
+    // Curated higher-tier banks mix operations without overwhelming review history.
+    if (level === 11 || level === 12 || level === 14) {
+      const cap = level === 11 ? 50 : 100;
+      for (const smaller of range(6, 28)) for (const bigger of range(cap === 50 ? 19 : 42, cap)) {
+        if ((smaller * 7 + bigger) % 11 !== 0) continue;
+        if (bigger + smaller <= cap) result.push(makeFact(bigger, smaller, "+"));
+        if (bigger >= smaller) result.push(makeFact(bigger, smaller, "−"));
+      }
+    }
+    if (level === 11) { times(range(6, 12)); times(range(6, 12), true); }
+    if (level >= 13) for (const a of range(13, level === 13 ? 19 : 29)) for (const b of range(2, level === 13 ? 9 : 12)) {
+      result.push(makeFact(a, b, "×"), makeFact(a * b, b, "÷"));
+    }
   }
   const unique = [...new Map(result.map((fact) => [fact.key, fact])).values()];
   pools.set(level, unique);
@@ -84,7 +116,7 @@ function mix(n: number) {
   return (n ^ (n >>> 16)) >>> 0;
 }
 
-export function popQuestion(child: ChildId, progress: Pick<PopProgress, "level" | "round" | "step" | "plan">) {
+export function popQuestion(child: ChildId, progress: Pick<PopProgress, "level" | "round" | "step" | "plan" | "reviewKeys">) {
   const { level, round, step } = progress;
   const seed = [...child].reduce((value, char) => (value * 31 + char.charCodeAt(0)) | 0, 0);
   const choices = pool(level);
@@ -101,14 +133,26 @@ export function popQuestion(child: ChildId, progress: Pick<PopProgress, "level" 
     if (answers.size < (level === 1 ? 3 : 4) && fact.answer + distance >= 0 && fact.answer + distance <= max)
       answers.add(fact.answer + distance);
   return {
-    ...fact, id: [level, round, step, fact.key].join("_"),
+    ...fact, isReview: progress.reviewKeys?.includes(fact.key) ?? false, sequence: fact.op === "skip" ? [fact.left, fact.left + fact.right, fact.left + fact.right * 2] : undefined, id: [level, round, step, fact.key].join("_"),
     choices: [...answers].sort((a, b) => mix(offset + a * 409 + step * 13) - mix(offset + b * 409 + step * 13)),
   };
 }
 
+const countPools = new Map<number, Fact[]>();
+function countFacts(level: number) {
+  const saved = countPools.get(level);
+  if (saved) return saved;
+  const strides = level === 1 ? [1] : level <= 3 ? [1, 2] : level <= 5 ? [2, 5, 10] : level <= 7 ? [2, 3, 4, 5, 10] : [2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
+  const facts = strides.flatMap((stride) => {
+    const starts = level <= 2 ? [0, 1, 2] : [0, stride, 2 * stride, 3 * stride, 4 * stride, 5 * stride, 7 * stride];
+    return starts.map((start) => makeFact(start, stride, "skip"));
+  });
+  countPools.set(level, facts);
+  return facts;
+}
 let allFacts: Map<string, Fact> | undefined;
 function catalog() {
-  allFacts ??= new Map(LEVELS.flatMap((_, index) => pool(index + 1)).map((fact) => [fact.key, fact]));
+  allFacts ??= new Map(LEVELS.flatMap((_, index) => [...pool(index + 1), ...countFacts(index + 1)]).map((fact) => [fact.key, fact]));
   return allFacts;
 }
 
@@ -116,28 +160,87 @@ function elapsedDays(from: string | undefined, day: string) {
   return from ? (Date.parse(day) - Date.parse(from)) / 86_400_000 : Infinity;
 }
 
-export function planPopRound(child: ChildId, progress: PopProgress, day: string) {
-  const review = Object.entries(progress.recall)
-    .filter(([key, memory]) => catalog().has(key) && (
-      (!!memory.lastMissedDay && memory.lastMissedDay >= (memory.lastCorrectDay ?? "")) ||
-      elapsedDays(memory.lastCorrectDay, day) >= [1, 1, 3, 7][memory.days]
-    ))
-    .sort(([a, am], [b, bm]) => {
-      const missed = (m: FactRecall) => !!m.lastMissedDay && m.lastMissedDay >= (m.lastCorrectDay ?? "");
-      return Number(missed(bm)) - Number(missed(am)) || am.days - bm.days ||
-        (am.lastCorrectDay ?? "").localeCompare(bm.lastCorrectDay ?? "") || a.localeCompare(b);
-    })
-    .slice(0, 3).map(([key]) => key);
-  const current = Array.from({ length: pool(progress.level).length }, (_, step) =>
-    popQuestion(child, { level: progress.level, round: progress.round, step }).key
-  ).filter((key) => !review.includes(key));
-  for (let i = 0; i < review.length; i++) current.splice(i * 3 + 1, 0, review[i]);
-  return current.slice(0, ROUND_SIZE);
+function missed(memory: FactRecall) {
+  return !!memory.lastMissedDay && memory.lastMissedDay >= (memory.lastCorrectDay ?? "");
 }
 
-export type PopInput = { child: ChildId; revision: number; questionId: string; answer: number | null };
+function candidateFacts(level: number, supported: boolean) {
+  const withinLevel = pool(level);
+  if (level <= 3) {
+    if (!supported) return withinLevel;
+    return level === 1 ? withinLevel.filter((f) => f.answer <= 3) : pool(level - 1);
+  }
+  if (supported) {
+    if (level <= 5) return [...pool(level - 2), ...withinLevel.filter((f) => f.left <= 7)];
+    if (level <= 8) return [...pool(2), ...pool(4), ...pool(6).filter((f) => f.left <= 5 && f.right <= 5 && f.answer <= 15)];
+    return [...pool(3), ...pool(4), ...pool(9).filter((f) => f.op === "×" ? f.left <= 5 && f.right <= 6 : f.left <= 30 && f.right <= 5)];
+  }
+  if (level <= 5) return [...withinLevel, ...pool(level - 2)];
+  if (level <= 7) return [...withinLevel, ...pool(3), ...pool(4)];
+  if (level === 8) return [...withinLevel, ...pool(3), ...pool(5), ...pool(9).filter((f) => f.op === "÷" && f.left <= 40)];
+  if (level === 9) return [...withinLevel, ...pool(3), ...pool(5)];
+  if (level === 12 || level === 13) return [...withinLevel, ...pool(11)];
+  return withinLevel;
+}
+
+function nextPracticeKey(child: ChildId, progress: PopProgress, step: number, used: string[], support: boolean) {
+  const countLevel = support ? Math.max(1, progress.level - 2) : progress.level + ((progress.fastStreak ?? 0) >= 3 ? 1 : 0);
+  const counts = countFacts(countLevel).filter((f) => progress.level !== 1 || f.answer <= 5);
+  const remaining = [...candidateFacts(progress.level, support), ...counts].filter((fact) => !used.includes(fact.key));
+  const canMix = progress.level >= 4;
+  const operationOrder = progress.level >= 8
+    ? ["×", "+", "÷", "−", "×", "÷"] : progress.level >= 6
+      ? ["×", "+", "×", "−"] : ["−", "+", "−"];
+  const focus = step % 4 === 2 ? "skip" : canMix ? operationOrder[step % operationOrder.length] : "+";
+  const matches = remaining.filter((fact) => fact.op === focus);
+  const candidates = matches.length ? matches : remaining;
+  if (!candidates.length) return undefined;
+  const seed = [...child].reduce((value, char) => (value * 31 + char.charCodeAt(0)) | 0, 0);
+  return candidates[mix(seed + progress.level * 241 + progress.round * 179 + step * 17) % candidates.length]?.key;
+}
+
+function planRound(child: ChildId, progress: PopProgress, day: string) {
+  const eligible = Object.entries(progress.recall).filter(([key]) => catalog().has(key));
+  const due = eligible.filter(([, memory]) =>
+    missed(memory) || elapsedDays(memory.lastCorrectDay, day) >= ([1, 1, 3, 7][memory.days] ?? 1)
+  );
+  const missedCount = due.filter(([, memory]) => missed(memory)).length;
+  const oldestFirst = ([a, am]: [string, FactRecall], [b, bm]: [string, FactRecall]) =>
+    (am.lastOfferedRound ?? -1) - (bm.lastOfferedRound ?? -1) || am.days - bm.days ||
+    (am.lastCorrectDay ?? "").localeCompare(bm.lastCorrectDay ?? "") || a.localeCompare(b);
+  const review = due.sort((a, b) => Number(missed(b[1])) - Number(missed(a[1])) || oldestFirst(a, b))
+    .slice(0, missedCount >= 3 ? 4 : 3).map(([key]) => key);
+  // On lighter review days, revisit one older familiar fact without letting it take over the round.
+  if (review.length < 2) {
+    const extra = eligible.filter(([key, memory]) =>
+      !review.includes(key) && (memory.lastOfferedRound ?? -1) < progress.round - 1
+    ).sort(oldestFirst)[0];
+    if (extra) review.push(extra[0]);
+  }
+  const current: string[] = [];
+  for (let step = 0; step < ROUND_SIZE; step++) {
+    const reviewSlot = review.find((_, i) => i * 2 + 1 === step);
+    const key = reviewSlot ?? nextPracticeKey(child, progress, step, [...review, ...current], (progress.support ?? 0) > step);
+    if (key) current.push(key);
+  }
+  return { plan: current.slice(0, ROUND_SIZE), reviewKeys: review };
+}
+
+export function planPopRound(child: ChildId, progress: PopProgress, day: string) {
+  return planRound(child, progress, day).plan;
+}
+
+export function popPoints(firstTry: boolean, elapsedMs?: number) {
+  if (!firstTry) return 25;
+  const speed = typeof elapsedMs === "number" && Number.isFinite(elapsedMs) && elapsedMs >= 0
+    ? elapsedMs <= 2000 ? 50 : elapsedMs <= 4000 ? 35 : elapsedMs <= 7000 ? 20 : elapsedMs <= 10_000 ? 10 : 0
+    : 0;
+  return 100 + speed;
+}
+
+export type PopInput = { child: ChildId; revision: number; questionId: string; answer: number | null; elapsedMs?: number };
 export type PopFeedback = "correct" | "retry" | "timeout" | "stale";
-export type PopResult = { progress: PopProgress; feedback: PopFeedback };
+export type PopResult = { progress: PopProgress; feedback: PopFeedback; points?: number };
 
 export function applyPopAnswer(state: PopProgress, input: PopInput, day: string): PopResult {
   const question = popQuestion(input.child, state);
@@ -153,36 +256,92 @@ export function applyPopAnswer(state: PopProgress, input: PopInput, day: string)
     const prior = state.recall[question.key];
     next.recall = {
       ...state.recall,
-      [question.key]: { ...prior, days: prior?.days ?? 0, lastMissedDay: day, misses: Math.min(99, (prior?.misses ?? 0) + 1) },
+      [question.key]: {
+        ...prior,
+        days: Math.min(1, prior?.days ?? 0),
+        lastMissedDay: day, lastOfferedRound: state.round,
+        misses: Math.min(99, (prior?.misses ?? 0) + 1),
+      },
     };
   }
   if (input.answer !== null && !right)
     return { progress: { ...next, assisted: true }, feedback: "retry" };
   next.step++;
   next.assisted = false;
+  const slower = input.elapsedMs !== undefined && input.elapsedMs >= SLOW_ANSWER_MS;
+  next.support = !right || state.assisted || slower ? 3 : Math.max(0, (state.support ?? 0) - 1);
+  const firstTry = right && !state.assisted;
+  next.fastStreak = firstTry && input.elapsedMs !== undefined && input.elapsedMs <= 4_000
+    ? Math.min(8, (state.fastStreak ?? 0) + 1) : 0;
+  const points = right ? popPoints(firstTry, input.elapsedMs) : 0;
+  const stats = { ...popStats(state) };
+  stats.points += points;
+  stats.roundPoints += points;
+  stats.questions++;
+  if (question.isReview) {
+    stats.reviewQuestions++;
+    stats.reviewSeenThisRound++;
+    if (firstTry) {
+      stats.reviewCorrect++;
+      stats.reviewCorrectThisRound++;
+    }
+  }
+  stats.streak = firstTry ? stats.streak + 1 : 0;
+  stats.bestStreak = Math.max(stats.bestStreak, stats.streak);
+  if (firstTry) {
+    stats.firstTry++;
+    if (!question.isReview && !(state.support ?? 0)) stats.normalCorrectThisRound = (stats.normalCorrectThisRound ?? 0) + 1;
+    const elapsed = input.elapsedMs;
+    if (elapsed !== undefined && Number.isFinite(elapsed) && elapsed > 0 && (stats.fastestMs === undefined || elapsed < stats.fastestMs)) stats.fastestMs = elapsed;
+  }
+  next.stats = stats;
   if (right) next.totalCorrect++;
-  if (right && !state.assisted) {
+  if (firstTry) {
     next.score++;
     const previous = state.recall[question.key];
     next.recall = {
       ...state.recall,
       [question.key]: {
         days: Math.min(3, (previous?.days ?? 0) + Number(previous?.lastCorrectDay !== day)),
-        lastCorrectDay: day,
+        lastCorrectDay: day, lastOfferedRound: state.round,
         ...(previous?.misses ? { misses: previous.misses } : {}),
       },
     };
   }
   if (next.step === ROUND_SIZE) {
-    const levelUp = next.score >= ADVANCE_SCORE && next.level < LEVELS.length;
-    next.lastRound = { score: next.score, levelUp };
+    const necessaryReview = Math.ceil(stats.reviewSeenThisRound * 2 / 3);
+    const solidRound = next.score >= ADVANCE_SCORE && stats.reviewCorrectThisRound >= necessaryReview && (stats.normalCorrectThisRound ?? 0) >= 4;
+    const practiceDays = [...new Set([...(state.qualifyingDays ?? []), ...(solidRound ? [day] : [])])].slice(-LEVEL_UP_DAYS);
+    const levelUp = solidRound && practiceDays.length >= LEVEL_UP_DAYS && next.level < LEVELS.length;
+    next.qualifyingDays = levelUp ? [] : practiceDays;
+    next.lastRound = {
+      score: next.score, levelUp, points: stats.roundPoints, practiceDays: practiceDays.length,
+      ...(stats.reviewSeenThisRound > 0 ? { review: { correct: stats.reviewCorrectThisRound, total: stats.reviewSeenThisRound } } : {}),
+    };
+    stats.bestRound = Math.max(stats.bestRound, stats.roundPoints);
+    stats.roundPoints = 0;
+    stats.reviewSeenThisRound = 0;
+    stats.reviewCorrectThisRound = 0;
+    stats.normalCorrectThisRound = 0;
     next.level += levelUp ? 1 : 0;
     next.step = 0;
     next.round++;
     next.score = 0;
-    next.plan = planPopRound(input.child, next, day);
+    Object.assign(next, planRound(input.child, next, day));
+  } else {
+    const existing = state.plan ?? Array.from({ length: ROUND_SIZE }, (_, step) =>
+      popQuestion(input.child, { level: state.level, round: state.round, step }).key
+    );
+    const scheduled = existing[next.step];
+    if (!scheduled || !state.reviewKeys?.includes(scheduled)) {
+      const replace = nextPracticeKey(input.child, next, next.step, existing.filter((_, index) => index !== next.step), next.support > 0);
+      if (replace) {
+        next.plan = [...existing];
+        next.plan[next.step] = replace;
+      }
+    }
   }
-  return { progress: next, feedback: right ? "correct" : "timeout" };
+  return { progress: next, feedback: right ? "correct" : "timeout", points };
 }
 
 export function mathDate(now = new Date()) {
