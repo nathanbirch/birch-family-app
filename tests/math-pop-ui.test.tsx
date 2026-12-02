@@ -15,7 +15,13 @@ it("lets each child pick their avatar and resumes only their own saved question"
     return result;
   });
   const view = render(<PopTheAnswer childrenProfiles={roster} initialProgress={{ ...saved }} saveAnswer={save} />);
-  for (const child of roster) expect(screen.getByRole("button", { name: new RegExp(child.name) })).toBeTruthy();
+  for (const child of roster) {
+    const card = screen.getByRole("button", { name: new RegExp(child.name) });
+    expect(card.querySelector("img")?.getAttribute("src")).toContain(encodeURIComponent(child.imageSrc!));
+    expect(card.querySelector(".seat-arrival")).toBeNull();
+  }
+  expect(screen.getByRole("main").getAttribute("data-picker")).toBe("true");
+  expect(screen.getByRole("main").querySelectorAll("[data-tint]")).toHaveLength(8);
   fireEvent.click(screen.getByRole("button", { name: /William/ }));
   const first = popQuestion("william", saved.william);
   const bubbles = screen.getByRole("group", { name: "Answer bubbles" });

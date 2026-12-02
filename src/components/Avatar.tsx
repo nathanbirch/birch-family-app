@@ -23,9 +23,11 @@ type AvatarProps = {
    * `hooks/useImagesReady.ts`.
    */
   arriving?: boolean;
+  /** Use outside a seat so the portrait is visible immediately. */
+  still?: boolean;
 };
 
-export function Avatar({ member, showName = true, arriving = false }: AvatarProps) {
+export function Avatar({ member, showName = true, arriving = false, still = false }: AvatarProps) {
   return (
     // `w-full` matters: it pins the avatar to the seat's configured size. Left
     // to shrink-to-fit, the circle would be sized by the name label beneath it
@@ -34,7 +36,7 @@ export function Avatar({ member, showName = true, arriving = false }: AvatarProp
     // The arrival animation lives here; the timing variables it reads are set
     // by `<Seat>`.
     <div
-      className={`seat-arrival${arriving ? " is-arriving" : ""} flex w-full flex-col items-center gap-[0.35em] leading-none`}
+      className={`${still ? "" : `seat-arrival${arriving ? " is-arriving" : ""}`} flex w-full flex-col items-center gap-[0.35em] leading-none`}
     >
       <div
         className="relative aspect-square w-full rounded-full"

@@ -50,3 +50,25 @@
 @keyframes pop { to { transform: scale(1.27); opacity: 0; } }
 @media(min-width: 38rem) { .profiles { grid-template-columns: repeat(5,minmax(0,1fr)); } .answers { grid-template-columns: repeat(4,minmax(0,7rem)); gap:.8rem; } .answers:has(.bubble:nth-child(3):last-child) { grid-template-columns: repeat(3,minmax(0,7rem)); } .answers:has(.bubble:nth-child(3):last-child) .bubble:nth-child(3) { grid-column: auto; width: 100%; } .game { padding: 1.3rem; } }
 @media(prefers-reduced-motion: reduce) { .bubble,.bubble[data-popped=true] { animation: none; } .bubble[data-popped=true] { opacity:.45; } }
+
+/* The picker is the arcade lobby; the art fills the viewport behind the controls. */
+.page[data-picker=true] { position: relative; isolation: isolate; padding-top: clamp(1.5rem, 8dvh, 5rem); }
+.page[data-picker=true] .hero { text-align: center; background: none; box-shadow: none; padding: .8rem 0 1.6rem; margin-bottom: .25rem; overflow: visible; }
+.page[data-picker=true] .hero h1 { text-shadow: 0 .22rem 1rem #140c45; }
+.arcadeBackdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; background: radial-gradient(ellipse at 18% 32%,#7435a0 0%,transparent 58%),radial-gradient(ellipse at 93% 74%,#1e7b9e 0%,transparent 55%),linear-gradient(158deg,#21154b,#361f68 58%,#191b58); }
+.arcadeBackdrop i { --x: 0%; --y: 0%; --size: 8rem; --tint: #d09cff; --drift: -1s; position: absolute; inset: var(--y) auto auto var(--x); width: var(--size); aspect-ratio: 1; border-radius: 50%; border: 1px solid #ffffff70; background: radial-gradient(circle at 29% 24%,#ffffffe0,#ffffff13 25%,transparent 40%),radial-gradient(circle at 66% 70%,var(--tint),#40255930 76%); box-shadow: inset 0 0 1.1rem #ffffff50, 0 .4rem 2rem #180f3c3f; opacity: .52; animation: lobby-float 9s ease-in-out var(--drift) infinite alternate; }
+.arcadeBackdrop i[data-tint="lavender"] { --x: 73%; --y: -4%; --size: clamp(9rem, 22vw, 17rem); }
+.arcadeBackdrop i[data-tint="mint"] { --x: -7%; --y: 27%; --size: clamp(6rem, 17vw, 12rem); --tint: #8cf4df; --drift: -4s; }
+.arcadeBackdrop i[data-tint="rose"] { --x: 89%; --y: 36%; --size: 4.25rem; --tint: #ff88c0; --drift: -2.8s; }
+.arcadeBackdrop i[data-tint="amber"] { --x: 64%; --y: 65%; --size: clamp(6rem, 15vw, 12rem); --tint: #ffc47e; --drift: -6s; }
+.arcadeBackdrop i[data-tint="teal"] { --x: 12%; --y: 78%; --size: clamp(9rem, 19vw, 16rem); --tint: #78efde; --drift: -1.9s; }
+.arcadeBackdrop i[data-tint="violet"] { --x: 45%; --y: 84%; --size: 3.3rem; --tint: #bf8aff; --drift: -7s; }
+.arcadeBackdrop i[data-tint="pink"] { --x: 12%; --y: 9%; --size: 3.7rem; --tint: #ff95c5; --drift: -3.25s; }
+.arcadeBackdrop i[data-tint="sky"] { --x: 84%; --y: 91%; --size: 5.4rem; --tint: #8fdfff; --drift: -.25s; }
+.page[data-picker=true] .profiles { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; }
+.page[data-picker=true] .profile { flex: 0 0 calc((100% - 1.4rem) / 3); max-width: 8rem; background: #25184bd9; color: #fff; border-color: #e0adff88; min-height: 7.8rem; box-shadow: 0 .4rem 1rem #16103750; }
+.page[data-picker=true] .profile:hover,.page[data-picker=true] .profile:focus-visible { border-color: #f6d3ff; box-shadow: 0 0 0 2px #f6d3ff; }
+.page[data-picker=true] .profile small { color: #f1d9fe; }
+.page[data-picker=true] .avatar { width: clamp(2.65rem,12vw,4.15rem); }
+@keyframes lobby-float { from { transform: translate(0, -7px); } to { transform: translate(6px, 12px); } }
+@media (prefers-reduced-motion: reduce) { .arcadeBackdrop i { animation: none; } }

@@ -12,6 +12,7 @@ type Props = {
   saveAnswer: (input: PopInput) => Promise<PopResult>;
 };
 const QUICK_SECONDS = 12;
+const LOBBY_BUBBLES = ["lavender", "mint", "rose", "amber", "teal", "violet", "pink", "sky"];
 
 export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: Props) {
   const [all, setAll] = useState(initialProgress);
@@ -93,18 +94,21 @@ export function PopTheAnswer({ childrenProfiles, initialProgress, saveAnswer }: 
   }, [timerKey, quick, busy, saveError, roundOver]);
 
   return (
-    <main className={styles.page}>
+    <main className={styles.page} data-picker={!member}>
+      {!member && <div className={styles.arcadeBackdrop} aria-hidden="true">
+        {LOBBY_BUBBLES.map((tint) => <i key={tint} data-tint={tint} />)}
+      </div>}
       <header className={styles.hero}>
         <div className={styles.eyebrow}><span>✦</span> BIRCHFAM ARCADE</div>
         <h1 ref={title} tabIndex={-1}>Pop the Answer</h1>
         <p>{member ? "Solve the fact. Pop the right bubble." : "Pick your avatar to play."}</p>
-        <div aria-hidden="true" className={styles.heroBubbles}><i /><i /><i /></div>
+        {member && <div aria-hidden="true" className={styles.heroBubbles}><i /><i /><i /></div>}
       </header>
       {!member || !progress || !question ? (
         <div className={styles.profiles} aria-label="Choose a player">
           {childrenProfiles.map((player) => (
             <button type="button" className={styles.profile} key={player.id} onClick={() => choose(player.id)}>
-              <span className={styles.avatar}><Avatar member={player} showName={false} /></span>
+              <span className={styles.avatar}><Avatar member={player} showName={false} still /></span>
               <strong>{player.name}</strong>
               <small>Level {all[player.id].level}</small>
               {all[player.id].step > 0 && <small>Resume {all[player.id].step + 1}/{ROUND_SIZE}</small>}
