@@ -6,15 +6,12 @@
  * ---------------------------------------------------------------------------
  *   person p has role  (offset + p + weeks since the anchor Sunday) mod 7
  *
- * where `offset` is whatever makes the anchor true. That single expression is
- * the entire rotation, and three properties fall out of it rather than being
- * checked for:
+ * minus the recorded rewinds effective by that Sunday. The anchor fixes the
+ * starting offset. The resulting shift gives the rotation three properties:
  *
- *  - **Everyone moves down one room a week**, together, in the same order —
- *    which is what lets the family read next week off the picture by looking
- *    one room further down.
- *  - **Everyone does every job exactly once** in seven weeks, and nobody
- *    repeats a job in consecutive weeks. Adding 1 (mod 7) is a full cycle.
+ *  - **Everyone moves down one room each unadjusted week**, in the same order.
+ *  - **Everyone does every job exactly once** in seven rotation steps. Adding 1
+ *    (mod 7) is a full cycle; a rewind deliberately replays those steps.
  *  - **Nobody is ever doubled up or left out**, because `p -> role` is a
  *    bijection for every week.
  *
@@ -35,6 +32,7 @@ import {
   FHE_ANCHOR,
   FHE_CYCLE_LENGTH,
   FHE_PERSON_ORDER,
+  FHE_REWINDS,
   FHE_ROLES,
   type FheRole,
   type FheRoleId,
@@ -47,6 +45,7 @@ import {
   parseLocalDate,
   startOfNextWeekSunday,
   startOfWeekSunday,
+  toIsoDate,
 } from "./dates";
 import type { SeatingSummaryLine } from "./seating-summary";
 
@@ -86,7 +85,18 @@ export function getFheWeekOffset(
   date: Date,
   anchor: Date = getFheAnchorSunday(),
 ): number {
-  return Math.max(0, differenceInCalendarWeeksSunday(anchor, date));
+  const base = differenceInCalendarWeeksSunday(anchor, date);
+  const anchorSunday = toIsoDate(startOfWeekSunday(anchor));
+  const sunday = toIsoDate(startOfWeekSunday(date));
+  const rewind = FHE_REWINDS.reduce(
+    (total, correction) => total + (
+      correction.effectiveSunday >= anchorSunday && correction.effectiveSunday <= sunday
+        ? correction.weeks
+        : 0
+    ),
+    0,
+  );
+  return Math.max(0, base - rewind);
 }
 
 /** Which job in `FHE_ROLES` the anchor pins, and to whom. */

@@ -6,9 +6,10 @@ import {
   FHE_CYCLE_LENGTH,
   FHE_LAYOUT,
   FHE_PERSON_ORDER,
+  FHE_REWINDS,
   FHE_ROLES,
 } from "@/config/fhe";
-import { addDays, parseLocalDate, startOfWeekSunday } from "@/lib/dates";
+import { addDays, parseLocalDate, startOfWeekSunday, toIsoDate } from "@/lib/dates";
 import {
   getFheAnchorSunday,
   getFheAssignments,
@@ -125,8 +126,9 @@ describe("the anchor week", () => {
 });
 
 describe("the weekly move", () => {
-  it("moves everybody down exactly one room a week", () => {
+  it("moves everybody down exactly one room except at a scheduled rewind", () => {
     for (let week = 0; week < 3 * FHE_CYCLE_LENGTH; week += 1) {
+      if (FHE_REWINDS.some((entry) => entry.effectiveSunday === toIsoDate(sunday(week + 1)))) continue;
       for (const personId of FHE_PERSON_ORDER) {
         const thisWeek = FHE_ROLES.indexOf(getFheRoleFor(personId, sunday(week), ANCHOR));
         const nextWeek = FHE_ROLES.indexOf(
@@ -183,6 +185,21 @@ describe("the weekly move", () => {
         );
       }
     }
+  });
+});
+
+describe("the November 29 family-night rewind", () => {
+  it("replays all seven jobs, puts Hannah on Lesson, and resumes Sunday rotation", () => {
+    const correction = parseLocalDate("2026-11-29")!;
+    const oldJobs = jobs(addDays(correction, -28));
+    expect(jobs(addDays(correction, -1)).lesson).toBe("James");
+    expect(oldJobs.lesson).toBe("Hannah");
+    expect(jobs(correction)).toEqual(oldJobs);
+    expect(jobs(addDays(correction, 6))).toEqual(oldJobs);
+    expect(jobs(addDays(correction, 7)).lesson).toBe("Sarah");
+    expect(getFheSummary(getFheStatus(addDays(correction, 3)).assignments)).toContainEqual({
+      id: "fhe-lesson", text: "Hannah has the Lesson.",
+    });
   });
 });
 

@@ -205,6 +205,11 @@ export const FHE_ANCHOR = {
   roleId: "activity" as FheRoleId,
 } as const;
 
+/** Date-bounded corrections replay earlier jobs without rewriting earlier weeks. */
+export const FHE_REWINDS = [
+  { effectiveSunday: "2026-11-29", weeks: 4 },
+] as const;
+
 /* ------------------------------------------------------------------ */
 /* Scene layout                                                        */
 /* ------------------------------------------------------------------ */
