@@ -132,7 +132,8 @@
  * would go on painting the old car — whose photograph is no longer served —
  * and the old week order, and this is the cheapest way to be sure none does.
  */
-const CACHE_VERSION = "v16";
+// v17: refresh the cached Whose Turn shell for shared Family Night settings.
+const CACHE_VERSION = "v17";
 const CACHE_NAME = `birch-family-app-${CACHE_VERSION}`;
 const APP_SHELL = "/";
 

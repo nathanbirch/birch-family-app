@@ -25,6 +25,8 @@ export const DB_NAME = "birch_family_app";
 export const COLLECTIONS = {
   /** One private progress record per child and math game. */
   mathProgress: "mathProgress",
+  /** One immutable record per Family Home Evening rotation rollback. */
+  fheRewinds: "fheRewinds",
   /** Login accounts. One document per person who can sign in. */
   users: "users",
   /**

@@ -6,8 +6,9 @@ import type { PetRotationConfig } from "@/config/pets";
 import { useCurrentDate } from "@/hooks/useCurrentDate";
 import { useImagesReady } from "@/hooks/useImagesReady";
 import { useParentSwap } from "@/hooks/useParentSwap";
-import { toIsoDate } from "@/lib/dates";
-import { getFheStatus } from "@/lib/fhe";
+import { parseLocalDate, toIsoDate } from "@/lib/dates";
+import { getFheStatus, type FheRewind } from "@/lib/fhe";
+import { FamilyNightControls } from "./fhe/FamilyNightControls";
 import { getRotationStatus } from "@/lib/rotation";
 
 import { AppHeader } from "./AppHeader";
@@ -28,15 +29,21 @@ import { PetNights } from "./pets/PetNights";
  */
 export function SeatingBoard({
   initialDateIso,
+  familyDateIso,
   petRotations,
+  fheRewinds,
+  parentUnlocked,
 }: {
   initialDateIso: string;
+  familyDateIso: string;
   /**
    * The nightly pet rotation, read from MongoDB by the page. Passed down
    * rather than fetched here: this component runs in the browser, and the
    * assignments still have to be derived from the *device's* date.
    */
   petRotations: readonly PetRotationConfig[];
+  fheRewinds: FheRewind[] | null;
+  parentUnlocked: boolean;
 }) {
   const date = useCurrentDate(initialDateIso);
   const { swapped, swapping, toggle } = useParentSwap();
@@ -58,7 +65,9 @@ export function SeatingBoard({
     seating's would tie a Sunday rotation's walk-in to a Monday key, and one of
     the two changeovers would arrive without anybody moving.
   */
-  const fhe = useMemo(() => getFheStatus(date), [date]);
+  // Date and rewinds come from the family clock on every shared refresh.
+  const fhe = useMemo(() => getFheStatus(parseLocalDate(familyDateIso) ?? date, undefined, fheRewinds ?? []),
+    [familyDateIso, date, fheRewinds]);
   const house = useRef<HTMLDivElement>(null);
   const houseArriving = useImagesReady(house, {
     key: toIsoDate(fhe.weekStart),
@@ -129,7 +138,16 @@ export function SeatingBoard({
       </section>
 
       <div key={toIsoDate(fhe.weekStart)} ref={house}>
-        <FamilyHomeEvening status={fhe} arriving={houseArriving} />
+        {fheRewinds === null ? (
+          <p className="app-card p-4" role="status">Family Night jobs are temporarily unavailable.</p>
+        ) : (
+          <FamilyHomeEvening status={fhe} arriving={houseArriving} />
+        )}
+        <FamilyNightControls
+          weekStart={toIsoDate(fhe.weekStart)}
+          parentUnlocked={parentUnlocked}
+          available={fheRewinds !== null}
+        />
       </div>
 
       <PetNights configs={petRotations} date={date} />

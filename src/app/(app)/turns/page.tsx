@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 
 import { SeatingBoard } from "@/components/SeatingBoard";
 import { requireUser } from "@/lib/auth/dal";
+import { hasParentPinUnlock } from "@/lib/auth/parent-pin";
+import { readFheRewinds } from "@/lib/fhe/store";
+import { familyNow } from "@/lib/family-api/time";
 import { toIsoDate } from "@/lib/dates";
 import { getPetRotations } from "@/lib/pets/store";
 
@@ -26,8 +29,14 @@ export const metadata: Metadata = {
  */
 export default async function TurnsPage() {
   await requireUser();
-  const initialDateIso = toIsoDate(new Date());
-  const petRotations = await getPetRotations();
+  const now = new Date();
+  const initialDateIso = toIsoDate(now);
+  const familyDateIso = familyNow(now).date;
+  const [petRotations, fheRewinds, parentUnlocked] = await Promise.all([
+    getPetRotations(),
+    readFheRewinds().catch(() => null),
+    hasParentPinUnlock(),
+  ]);
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-6 pt-5 sm:px-6 sm:pt-8">
@@ -39,7 +48,10 @@ export default async function TurnsPage() {
       */}
       <SeatingBoard
         initialDateIso={initialDateIso}
+        familyDateIso={familyDateIso}
         petRotations={petRotations}
+        fheRewinds={fheRewinds}
+        parentUnlocked={parentUnlocked}
       />
     </main>
   );

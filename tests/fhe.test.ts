@@ -334,3 +334,25 @@ describe("the rooms in the picture", () => {
     expect(FHE_LAYOUT.aspectRatio).toBeGreaterThan(1);
   });
 });
+
+describe("shared Family Night corrections", () => {
+  const previous = parseLocalDate("2026-12-06")!;
+  const effective = parseLocalDate("2026-12-13")!;
+  const future = parseLocalDate("2026-12-20")!;
+  const rewind = [{ effectiveSunday: "2026-12-13", weeks: 1 }];
+  const people = (date: Date, corrections = rewind) =>
+    getFheStatus(date, undefined, corrections).assignments.map((item) => item.personId);
+
+  it("repeats the prior assignments, preserves history, and advances the next week", () => {
+    expect(people(previous)).toEqual(people(previous, []));
+    expect(people(effective)).toEqual(people(previous, []));
+    expect(people(future)).toEqual(people(effective, []));
+    expect(new Set(people(effective)).size).toBe(7);
+    expect(toIsoDate(getFheStatus(effective, undefined, rewind).weekStart)).toBe("2026-12-13");
+  });
+
+  it("counts separately confirmed rollbacks for the same Sunday", () => {
+    expect(getFheWeekOffset(effective, undefined, [...rewind, ...rewind]))
+      .toBe(getFheWeekOffset(effective) - 2);
+  });
+});

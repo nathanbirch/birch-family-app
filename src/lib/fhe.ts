@@ -81,14 +81,17 @@ export function getFheAnchorSunday(
  * anchor Sunday, so running the sum in reverse would be inventing a history
  * the family never lived.
  */
+export type FheRewind = { effectiveSunday: string; weeks: number };
+
 export function getFheWeekOffset(
   date: Date,
   anchor: Date = getFheAnchorSunday(),
+  rewinds: readonly FheRewind[] = [],
 ): number {
   const base = differenceInCalendarWeeksSunday(anchor, date);
   const anchorSunday = toIsoDate(startOfWeekSunday(anchor));
   const sunday = toIsoDate(startOfWeekSunday(date));
-  const rewind = FHE_REWINDS.reduce(
+  const rewind = [...FHE_REWINDS, ...rewinds].reduce(
     (total, correction) => total + (
       correction.effectiveSunday >= anchorSunday && correction.effectiveSunday <= sunday
         ? correction.weeks
@@ -127,6 +130,7 @@ export function getFheRoleFor(
   personId: PersonId,
   date: Date,
   anchor: Date = getFheAnchorSunday(),
+  rewinds: readonly FheRewind[] = [],
 ): FheRole {
   const personIndex = FHE_PERSON_ORDER.indexOf(personId);
   if (personIndex < 0) {
@@ -136,7 +140,7 @@ export function getFheRoleFor(
   }
 
   const index =
-    (anchorOffset() + personIndex + getFheWeekOffset(date, anchor)) %
+    (anchorOffset() + personIndex + getFheWeekOffset(date, anchor, rewinds)) %
     FHE_CYCLE_LENGTH;
   return FHE_ROLES[index];
 }
@@ -149,10 +153,11 @@ export function getFheRoleFor(
 export function getFheAssignments(
   date: Date,
   anchor: Date = getFheAnchorSunday(),
+  rewinds: readonly FheRewind[] = [],
 ): FheAssignment[] {
   const byRole = new Map<FheRoleId, PersonId>();
   for (const personId of FHE_PERSON_ORDER) {
-    byRole.set(getFheRoleFor(personId, date, anchor).id, personId);
+    byRole.set(getFheRoleFor(personId, date, anchor, rewinds).id, personId);
   }
 
   return FHE_ROLES.map((role) => {
@@ -188,8 +193,9 @@ export type FheStatus = {
 export function getFheStatus(
   date: Date,
   anchor: Date = getFheAnchorSunday(),
+  rewinds: readonly FheRewind[] = [],
 ): FheStatus {
-  const offset = getFheWeekOffset(date, anchor);
+  const offset = getFheWeekOffset(date, anchor, rewinds);
   const weekStart = startOfWeekSunday(date);
   const nextRotation = startOfNextWeekSunday(date);
   const daysUntil = differenceInCalendarDays(date, nextRotation);
@@ -205,7 +211,7 @@ export function getFheStatus(
     countdownLabel: isFheRotationDay(date)
       ? "Next rotation is today"
       : countdownFor(daysUntil),
-    assignments: getFheAssignments(date, anchor),
+    assignments: getFheAssignments(date, anchor, rewinds),
   };
 }
 
