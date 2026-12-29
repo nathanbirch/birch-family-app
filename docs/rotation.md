@@ -43,6 +43,21 @@ Dates before the start date show Week 1, count down to the start date itself
 rather than to the next Monday, and display a note saying when the rotation
 begins. The index can never go negative.
 
+## Previewing a different week
+
+On Whose Turn (`/turns`), tap **Last week**, **This week**, or **Next week**
+to view the corresponding Monday-to-Sunday seating assignments. Dinner Table,
+Pacifica and Sleepover Night all follow the selected week together. The page
+header remains today's date and the actual current rotation; a preview shows
+the selected week range without a fictional countdown. Family Home Evening,
+its controls, the nightly pet rotation, and the random picker do not change
+with the seating preview.
+
+This is temporary UI state, not a URL parameter or saved preference. Returning
+to the page or foregrounding/restoring the app (including a cached page)
+reopens This week. A live Monday rollover also resets the preview to the new
+current week. All date movement uses local calendar days, so crossing daylight
+saving or a five-week cycle boundary is safe.
 ## The five-week schedule
 
 [`src/config/rotation.ts`](../src/config/rotation.ts):

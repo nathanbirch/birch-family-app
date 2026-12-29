@@ -4,9 +4,10 @@ import { useMemo, useRef } from "react";
 
 import type { PetRotationConfig } from "@/config/pets";
 import { useCurrentDate } from "@/hooks/useCurrentDate";
+import { useSeatingWeek } from "@/hooks/useSeatingWeek";
 import { useImagesReady } from "@/hooks/useImagesReady";
 import { useParentSwap } from "@/hooks/useParentSwap";
-import { parseLocalDate, toIsoDate } from "@/lib/dates";
+import { addDays, parseLocalDate, toIsoDate } from "@/lib/dates";
 import { getFheStatus, type FheRewind } from "@/lib/fhe";
 import { FamilyNightControls } from "./fhe/FamilyNightControls";
 import { getRotationStatus } from "@/lib/rotation";
@@ -16,6 +17,7 @@ import { DinnerTable } from "./DinnerTable";
 import { Pacifica } from "./Pacifica";
 import { RandomPicker } from "./RandomPicker";
 import { RotationStatus } from "./RotationStatus";
+import { SeatingWeekSelector } from "./SeatingWeekSelector";
 import { Sleepover } from "./Sleepover";
 import { FamilyHomeEvening } from "./fhe/FamilyHomeEvening";
 import { PetNights } from "./pets/PetNights";
@@ -47,17 +49,29 @@ export function SeatingBoard({
 }) {
   const date = useCurrentDate(initialDateIso);
   const { swapped, swapping, toggle } = useParentSwap();
-  const status = useMemo(
+  const { offset, setOffset } = useSeatingWeek(date);
+  const currentStatus = useMemo(
     () => getRotationStatus(date, undefined, { swapParents: swapped }),
     [date, swapped],
   );
+
+  const status = useMemo(
+    () =>
+      offset === 0
+        ? currentStatus
+        : getRotationStatus(addDays(date, offset * 7), undefined, {
+            swapParents: swapped,
+          }),
+    [currentStatus, date, offset, swapped],
+  );
+  const sceneWeek = toIsoDate(status.weekStart);
 
   // Keyed on the week so a rollover re-measures: the table, the car and the
   // sleepover floor all remount together with a fresh set of <img> elements —
   // they share this one Monday clock, so they wait on each other's photos and
   // walk in as one group.
   const scenes = useRef<HTMLDivElement>(null);
-  const arriving = useImagesReady(scenes, { key: status.weekNumber });
+  const arriving = useImagesReady(scenes, { key: sceneWeek });
 
   /*
     Family Home Evening turns over on Sunday rather than Monday, so it gets its
@@ -77,7 +91,7 @@ export function SeatingBoard({
     <div className="flex flex-col gap-4 sm:gap-6">
       <AppHeader
         date={date}
-        status={status}
+        status={currentStatus}
         parentsSwapped={swapped}
         onSwapParents={toggle}
       />
@@ -98,17 +112,22 @@ export function SeatingBoard({
             id="seats-heading"
             className="text-lg font-bold tracking-tight sm:text-xl"
           >
-            This Week&rsquo;s Seats
+            {offset === -1
+              ? "Last Week\u2019s Seats"
+              : offset === 1
+                ? "Next Week\u2019s Seats"
+                : "This Week\u2019s Seats"}
           </h2>
           <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
             Changes every Monday
           </p>
         </div>
 
-        <RotationStatus status={status} />
+        <SeatingWeekSelector offset={offset} onChange={setOffset} />
+        <RotationStatus status={status} preview={offset !== 0} />
 
         {/*
-          `key` is the week number: when the rotation rolls over, the scenes
+          `key` is the viewed Monday: when the rotation rolls over, the scenes
           remount and everyone walks in and takes their new seat again.
           Swapping the parents deliberately does *not* remount — that way the
           two of them glide across rather than starting over.
@@ -119,7 +138,11 @@ export function SeatingBoard({
           via `.seat-arrival`), so they are downloading the whole time this is
           waiting.
         */}
-        <div key={status.weekNumber} ref={scenes} className="flex flex-col gap-4 sm:gap-6">
+        <div
+          key={sceneWeek}
+          ref={scenes}
+          className="flex flex-col gap-4 sm:gap-6"
+        >
           <div className="grid gap-4 sm:gap-6 lg:grid-cols-2 lg:items-start">
             <DinnerTable
               assignments={status.assignments}

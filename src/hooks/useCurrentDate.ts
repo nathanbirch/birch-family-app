@@ -47,11 +47,13 @@ export function useCurrentDate(initialIsoDate: string): Date {
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("focus", sync);
+    window.addEventListener("pageshow", sync);
 
     return () => {
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("focus", sync);
+      window.removeEventListener("pageshow", sync);
     };
   }, []);
 

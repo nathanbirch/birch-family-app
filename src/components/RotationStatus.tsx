@@ -14,13 +14,20 @@ import type { RotationStatus as RotationStatusData } from "@/lib/rotation";
  * Compact status panel: which week we are in, the dates it covers, when seats
  * change next, and how long that is. Secondary to the seating graphics.
  */
-export function RotationStatus({ status }: { status: RotationStatusData }) {
+export function RotationStatus({
+  status,
+  preview = false,
+}: {
+  status: RotationStatusData;
+  preview?: boolean;
+}) {
   const startDate = parseLocalDate(ROTATION_START_DATE);
 
   return (
     <section
       className="app-card themed-transition animate-soft-rise overflow-hidden"
       aria-labelledby="rotation-status-heading"
+      aria-live="polite"
     >
       <h2 id="rotation-status-heading" className="sr-only">
         Rotation status
@@ -44,17 +51,27 @@ export function RotationStatus({ status }: { status: RotationStatusData }) {
           </div>
         </div>
 
-        <dl className="grid grid-cols-2 gap-3 sm:gap-6">
-          <Fact label="Next rotation">
-            <time dateTime={toIsoDate(status.nextRotation)}>
-              {formatMediumDate(status.nextRotation)}
-            </time>
-          </Fact>
-          <Fact label="Days remaining">
-            {status.daysUntilNextRotation}{" "}
-            {status.daysUntilNextRotation === 1 ? "day" : "days"}
-          </Fact>
-        </dl>
+        {preview ? (
+          <p
+            role="status"
+            className="text-sm font-semibold"
+            style={{ color: "var(--color-text-muted)" }}
+          >
+            Preview only — not the current seating.
+          </p>
+        ) : (
+          <dl className="grid grid-cols-2 gap-3 sm:gap-6">
+            <Fact label="Next rotation">
+              <time dateTime={toIsoDate(status.nextRotation)}>
+                {formatMediumDate(status.nextRotation)}
+              </time>
+            </Fact>
+            <Fact label="Days remaining">
+              {status.daysUntilNextRotation}{" "}
+              {status.daysUntilNextRotation === 1 ? "day" : "days"}
+            </Fact>
+          </dl>
+        )}
       </div>
 
       {!status.hasStarted && startDate ? (
@@ -70,7 +87,9 @@ export function RotationStatus({ status }: { status: RotationStatusData }) {
           <strong style={{ color: "var(--color-text)" }}>
             {formatLongDate(startDate)}
           </strong>
-          . Until then, these are the Week 1 seats.
+          . {preview
+            ? "The rotation had not begun in the selected week; these are the Week 1 seats."
+            : "Until then, these are the Week 1 seats."}
         </p>
       ) : null}
     </section>
